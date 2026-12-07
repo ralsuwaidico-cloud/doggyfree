@@ -12,6 +12,7 @@ import com.ralsuwaidico.doggyfree.GraphPreset
 import com.ralsuwaidico.doggyfree.bluetooth.DeviceCategory
 import com.ralsuwaidico.doggyfree.ui.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.sp
