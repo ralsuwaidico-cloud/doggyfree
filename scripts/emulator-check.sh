@@ -36,6 +36,7 @@ shot 09_bluetooth BLUETOOTH "" 5
 adb shell cmd window user-rotation lock 1; sleep 2
 shot 02_ride_landscape RIDE "--ez sim true --ez rec true" 35
 shot 10_offroad_landscape OFFROAD "--ez sim true" 20
+shot 11_rally_landscape RALLY "--ez sim true" 15
 adb shell cmd window user-rotation lock 0
 adb logcat -d | grep -E "FATAL EXCEPTION" -A20 > shots/crash_log.txt
 if [ -s shots/crash_log.txt ]; then echo "Crash log:"; head -60 shots/crash_log.txt; fail=1; fi

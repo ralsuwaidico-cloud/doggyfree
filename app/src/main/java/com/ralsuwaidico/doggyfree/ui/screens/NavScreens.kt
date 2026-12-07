@@ -171,8 +171,8 @@ fun OffroadTab(e: Engine, landscape: Boolean) {
     } else Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         NavPanel(e, now, {}, Modifier.weight(0.52f).fillMaxHeight(), showGaia = false)
         Column(Modifier.weight(0.48f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            readings(Modifier.fillMaxWidth().weight(1f))
-            routeLine()
+            readings(Modifier.fillMaxWidth().weight(1f).heightIn(min = 130.dp))
+            if (msg != null || (nav.offRouteM ?: 0.0) > 100) routeLine()
             actions(Modifier.fillMaxWidth())
             WarningStrip(e)
         }

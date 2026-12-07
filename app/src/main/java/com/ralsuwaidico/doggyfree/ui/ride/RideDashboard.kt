@@ -135,8 +135,8 @@ fun RideDashboard(e: Engine, landscape: Boolean) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showMap) NavPanel(e, now, { toggle("map") }, Modifier.weight(if (expanded == "map" || !layout.showGraph) 1f else layout.mapWeight).fillMaxHeight())
             if (expanded != "map") Column(Modifier.weight(1f - layout.mapWeight).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (showGraph) GraphPanel(e, layout, now, { toggle("graph") }, Modifier.fillMaxWidth().weight(1f)) else Spacer(Modifier.weight(1f))
-                if (expanded != "graph") TileGrid(e, layout, now, Modifier.fillMaxWidth().height(124.dp))
+                if (showGraph) GraphPanel(e, layout, now, { toggle("graph") }, Modifier.fillMaxWidth().weight(1.1f)) else Spacer(Modifier.weight(0.2f))
+                if (expanded != "graph") TileGrid(e, layout, now, Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp))
                 WarningStrip(e)
             }
         }
@@ -337,7 +337,7 @@ fun Tile(e: Engine, id: String, style: TileStyle, now: Long, modifier: Modifier)
         zone != Zone.NORMAL -> p.zone(zone)
         else -> p.text
     }
-    Column(modifier.clip(RoundedCornerShape(6.dp)).background(if (zone == Zone.CRITICAL) p.critical.copy(alpha = 0.18f) else p.card).padding(horizontal = 7.dp, vertical = 5.dp)) {
+    Column(modifier.clip(RoundedCornerShape(6.dp)).background(if (zone == Zone.CRITICAL) p.critical.copy(alpha = 0.18f) else p.card).padding(horizontal = 7.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (def == null) "EMPTY" else ShortNames.of(id, def.name), color = p.dim, style = Type.label.copy(fontSize = 9.sp, letterSpacing = 0.3.sp), maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Clip, modifier = Modifier.weight(1f))

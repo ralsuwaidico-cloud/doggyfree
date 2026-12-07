@@ -111,6 +111,14 @@ class MainActivity : ComponentActivity() {
         BackHandler(pages.isNotEmpty() || tab != Tab.RIDE) { back() }
         keyHandler = null
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // Landscape is the mounted riding position: give the dashboard the full height (status bar hidden, swipe to show).
+        LaunchedEffect(landscape) {
+            val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            if (landscape) {
+                c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                c.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            } else c.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+        }
 
         DoggyTheme(palette) {
             val p = LocalPalette.current
