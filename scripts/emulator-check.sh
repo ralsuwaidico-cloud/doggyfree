@@ -12,6 +12,8 @@ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_CONNECT BLUETOOTH
 adb shell settings put system accelerometer_rotation 0
 # The emulator's own launcher sometimes shows "isn't responding" dialogs; hide them so they do not cover screenshots.
 adb shell settings put global hide_error_dialogs 1
+# Android's one-time "Viewing full screen" notice would cover the landscape captures
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell am force-stop com.google.android.apps.nexuslauncher
 adb logcat -c
 fail=0
