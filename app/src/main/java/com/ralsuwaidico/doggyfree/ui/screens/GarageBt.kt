@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ralsuwaidico.doggyfree.Engine
-import com.ralsuwaidico.doggyfree.Section
 import com.ralsuwaidico.doggyfree.bluetooth.Capability
 import com.ralsuwaidico.doggyfree.bluetooth.DeviceCategory
 import com.ralsuwaidico.doggyfree.bluetooth.DeviceSlot
@@ -22,12 +21,12 @@ import com.ralsuwaidico.doggyfree.ui.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun GarageScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
+fun GarageScreen(e: Engine, back: () -> Unit, diagnostics: Boolean, openMaintenance: () -> Unit) {
     val g by e.garage.collectAsState()
     val ecu by e.ecu.collectAsState()
     val v = g.active
-    Screen("Garage & diagnostics", back) {
-        Card(Modifier.fillMaxWidth()) {
+    Screen(if (diagnostics) "Diagnostics" else "Motorcycle garage", back) {
+        if (!diagnostics) Card(Modifier.fillMaxWidth()) {
             Title("${v.make} ${v.model}")
             MovingLock(e, "Editing") {
                 Column {
@@ -49,7 +48,7 @@ fun GarageScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
             Label(v.ecuNotes, size = 12)
             if (ecu?.vin?.isNotBlank() == true) KV("VIN read from ECU", ecu!!.vin)
         }
-        Card(Modifier.fillMaxWidth()) {
+        if (diagnostics) Card(Modifier.fillMaxWidth()) {
             Title("Fault codes (read-only)")
             val s = ecu
             if (s == null) Label("OBD adapter not connected.") else {
@@ -59,13 +58,13 @@ fun GarageScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
             }
             Label("Doggyfree never clears fault codes and never changes motorcycle settings. Your original instruments remain authoritative.", size = 12)
         }
-        Card(Modifier.fillMaxWidth()) {
+        if (diagnostics) Card(Modifier.fillMaxWidth()) {
             Title("Fault & warning history")
             val ev = remember { e.db.events(null).filter { it.type == "warning" || it.type == "interruption" }.take(30) }
             if (ev.isEmpty()) Label("Nothing recorded yet")
             ev.forEach { Label("${Fmt.date(it.t)} — ${it.detail.substringBefore(" | ")}", maxLines = 2) }
         }
-        Card(Modifier.fillMaxWidth()) {
+        if (diagnostics) Card(Modifier.fillMaxWidth()) {
             Title("Health trends")
             val rides = remember { e.db.rides(false).take(10) }
             if (rides.isEmpty()) Label("Appears after a few recorded rides.")
@@ -74,7 +73,7 @@ fun GarageScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
                 Label("${Fmt.date(r.startMs)} · coolant max ${s["ecu.coolant"]?.max?.let { "%.0f°C".format(it) } ?: "—"} · battery min ${s["ecu.battery_v"]?.min?.let { "%.1f V".format(it) } ?: "—"}")
             }
         }
-        BigButton("Maintenance schedule", Modifier.fillMaxWidth()) { go(Section.MAINTENANCE) }
+        if (!diagnostics) SmallButton("Maintenance schedule", Modifier.fillMaxWidth()) { openMaintenance() }
     }
 }
 
@@ -143,7 +142,7 @@ fun BluetoothScreen(e: Engine, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val p = LocalPalette.current
     val tick = rememberTick(1000)
-    Screen("Bluetooth devices", back) {
+    Screen("Bluetooth & devices", back) {
         if (!e.bt.isEnabled) Card(Modifier.fillMaxWidth(), highlight = p.caution) { Body("Bluetooth is off or permission is missing.") }
         slots.sortedBy { it.priority }.forEach { s ->
             val connected = s.address != null && (s.address in audio || (s.category == DeviceCategory.OBD && ecu?.phase?.name == "POLLING"))
@@ -235,13 +234,13 @@ private fun SlotDetails(e: Engine, s: DeviceSlot, connected: Boolean, now: Long,
 }
 
 @Composable
-fun SensorLibraryScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
+fun SensorLibraryScreen(e: Engine, back: () -> Unit, openWarnings: () -> Unit) {
     val now = rememberTick(500)
     val states = e.reg.states.value
     var onlyAvail by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
     val ecu by e.ecu.collectAsState()
-    Screen("Sensor library", back) {
+    Screen("Sensors", back) {
         ToggleRow("Only sensors reporting now", onlyAvail) { onlyAvail = it }
         Label("${states.values.count { it.available }} of ${states.size} sensors have reported data. Quality: Live · Estimated · Calculated · Stale · Unavailable · Simulation.")
         com.ralsuwaidico.doggyfree.core.SensorGroup.entries.forEach { g ->
@@ -268,7 +267,7 @@ fun SensorLibraryScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
                             KV("Standard OBD PID", pid?.let { "%02X ${if (ecu?.supportedPids?.contains(it.pid) == true) "(supported by this ECU)" else "(not reported supported)"}".format(it.pid) } ?: "none — manufacturer-specific")
                         }
                         if (s.def.note.isNotBlank()) Label(s.def.note)
-                        SmallButton("Edit warning limits") { go(Section.WARNINGS) }
+                        SmallButton("Edit warning limits") { openWarnings() }
                     }
                 }
             }

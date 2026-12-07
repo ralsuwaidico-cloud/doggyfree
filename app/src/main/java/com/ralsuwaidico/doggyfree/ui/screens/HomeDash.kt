@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ralsuwaidico.doggyfree.Engine
-import com.ralsuwaidico.doggyfree.Section
 import com.ralsuwaidico.doggyfree.core.Geo
 import com.ralsuwaidico.doggyfree.dashboard.Widget
 import com.ralsuwaidico.doggyfree.ecu.EcuPhase
@@ -61,33 +60,6 @@ fun StatusStrip(e: Engine) {
     }
 }
 
-@Composable
-fun HomeScreen(e: Engine, go: (Section) -> Unit) {
-    val p = LocalPalette.current
-    val ctx = LocalContext.current
-    val tick = rememberTick(1000)
-    val settings by e.settings.collectAsState()
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("DOGGYFREE", color = p.accent, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-            Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date(tick)), color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        }
-        Label(e.garage.collectAsState().value.active.let { "${it.make} ${it.model}" })
-        StatusStrip(e)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("RIDE", Modifier.weight(2f), color = p.accent.copy(alpha = 0.55f)) { go(Section.DASH) }
-            BigButton("SOS", Modifier.weight(1f), color = p.critical.copy(alpha = 0.5f)) { sos(e, ctx) }
-        }
-        Spacer(Modifier.height(8.dp))
-        val tiles = listOf(Section.ROAD, Section.OFFROAD, Section.RALLY, Section.PERFORMANCE, Section.COMMS, Section.MEDIA, Section.RIDES,
-            Section.GARAGE, Section.MAINTENANCE, Section.BLUETOOTH, Section.SENSORS, Section.EDITOR, Section.SETTINGS, Section.LAB)
-        LazyVerticalGrid(GridCells.Adaptive(150.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tiles.size) { i -> BigButton(tiles[i].title, Modifier.fillMaxWidth().height(80.dp)) { go(tiles[i]) } }
-        }
-        if (settings.emergencyContactPhone.isBlank()) Label("Tip: add an emergency contact in Settings so SOS can message them.", size = 12)
-    }
-}
-
 /** Manual SOS: opens an SMS to the emergency contact with the current position (you press Send). */
 fun sos(e: Engine, ctx: android.content.Context) {
     val s = e.settings.value
@@ -113,7 +85,7 @@ fun pack(widgets: List<Widget>): List<List<Widget>> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DashboardScreen(e: Engine, forcedId: String?, back: () -> Unit, go: (Section) -> Unit, extra: (@Composable ColumnScope.() -> Unit)? = null) {
+fun DashboardScreen(e: Engine, forcedId: String?, back: () -> Unit, go: (String) -> Unit, extra: (@Composable ColumnScope.() -> Unit)? = null) {
     val p = LocalPalette.current
     val dashboards by e.dashboards.collectAsState()
     val settings by e.settings.collectAsState()
@@ -142,7 +114,7 @@ fun DashboardScreen(e: Engine, forcedId: String?, back: () -> Unit, go: (Section
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 pack(dash.pages[page].widgets).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { w -> Box(Modifier.weight(w.w.toFloat())) { WidgetView(e, w, now, cellH) { s -> go(if (s == "road") Section.ROAD else Section.OFFROAD) } } }
+                        row.forEach { w -> Box(Modifier.weight(w.w.toFloat())) { WidgetView(e, w, now, cellH) { s -> go(s) } } }
                         val used = row.sumOf { it.w }; if (used < 4) Spacer(Modifier.weight((4 - used).toFloat()))
                     }
                 }

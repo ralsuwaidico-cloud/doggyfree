@@ -1,5 +1,6 @@
 package com.ralsuwaidico.doggyfree
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -9,28 +10,52 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ralsuwaidico.doggyfree.core.Appearance
 import com.ralsuwaidico.doggyfree.sensors.Permissions
 import com.ralsuwaidico.doggyfree.ui.*
+import com.ralsuwaidico.doggyfree.ui.ride.*
 import com.ralsuwaidico.doggyfree.ui.screens.*
+import kotlinx.coroutines.launch
 
-/** Sections of the app. Every one is reachable from Home. */
-enum class Section(val title: String) {
-    HOME("Home"), DASH("Dashboard"), ROAD("Road"), OFFROAD("Off-road"), RALLY("Rally"), PERFORMANCE("Performance"),
-    COMMS("Phone & helmet"), MEDIA("Music"), RIDES("Ride history"), GARAGE("Garage & diagnostics"), MAINTENANCE("Maintenance"),
-    BLUETOOTH("Bluetooth devices"), SENSORS("Sensor library"), EDITOR("Dashboard editor"), SETTINGS("Settings & automation"),
-    WARNINGS("Warning limits"), LAB("Device Lab"), SETUP("Setup wizard"), RIDE_DETAIL("Ride"),
+/** The five riding destinations in the bottom strip. */
+enum class Tab(val title: String, val icon: ImageVector) {
+    RIDE("Ride", Icons.Outlined.Speed), OFFROAD("Off-road", Icons.Outlined.Terrain), RALLY("Rally", Icons.Outlined.Flag),
+    GRAPHS("Graphs", Icons.Outlined.ShowChart), HISTORY("History", Icons.Outlined.History),
+}
+
+/** Pages opened on top of the riding shell (mostly from Settings). */
+enum class Page(val title: String) {
+    SETTINGS("Settings"), CUSTOMIZE("Dashboard customization"), PROFILES("Dashboard profiles"), PROFILE_EDITOR("Profile editor"),
+    SENSORS("Sensors"), BLUETOOTH("Bluetooth & devices"), NAVPREFS("Navigation"), GRAPHPREFS("Graph preferences"), WARNINGS("Warning & critical limits"),
+    MEDIA("Audio & music"), COMMS("Helmet & phone"), GARAGE("Motorcycle garage"), DIAGNOSTICS("Diagnostics"), MAINTENANCE("Maintenance"),
+    LAB("Device Lab"), RIDE_DETAIL("Ride"), SETUP("Setup"),
 }
 
 class MainActivity : ComponentActivity() {
     private lateinit var engine: Engine
     /** Hardware/handlebar keys handled by the visible screen (e.g. rally trip correction). */
     var keyHandler: ((Int) -> Boolean)? = null
-    private var startSection: Section? = null
+    private var startTab: Tab? = null
+    private var startPage: Page? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,8 +64,17 @@ class MainActivity : ComponentActivity() {
         engine.ensureService()
         // Test hooks for the automated emulator check (debug builds only; never in the installable release).
         if (BuildConfig.DEBUG) {
-            intent.getStringExtra("section")?.let { n -> Section.entries.firstOrNull { it.name == n }?.let { startSection = it; engine.updateSettings { s -> s.copy(setupDone = true) } } }
-            if (intent.getBooleanExtra("sim", false)) { engine.setSimulation(true); if (intent.getBooleanExtra("rec", false)) engine.startRecording() }
+            intent.getStringExtra("section")?.let { n ->
+                Tab.entries.firstOrNull { it.name == n }?.let { startTab = it }
+                Page.entries.firstOrNull { it.name == n }?.let { startPage = it }
+                engine.updateSettings { s -> s.copy(setupDone = true) }
+            }
+            if (intent.getBooleanExtra("sim", false)) {
+                engine.setSimulation(true)
+                val demo = intent.getIntExtra("demoRides", 0)
+                if (demo > 0) engine.scope.launch { repeat(demo) { engine.startRecording(); kotlinx.coroutines.delay(15_000); engine.stopRecording() } }
+                else if (intent.getBooleanExtra("rec", false)) engine.startRecording()
+            }
         }
         setContent { App(engine) }
     }
@@ -58,47 +92,86 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun App(e: Engine) {
         val settings by e.settings.collectAsState()
-        val stack = remember { mutableStateListOf(startSection ?: if (settings.setupDone) Section.HOME else Section.SETUP) }
+        var tab by remember { mutableStateOf(startTab ?: Tab.RIDE) }
+        val pages = remember { mutableStateListOf<Page>().apply { if (!settings.setupDone) add(Page.SETUP) else startPage?.let { add(it) } } }
         var rideId by remember { mutableLongStateOf(0L) }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { e.onPermissionsGranted() }
         LaunchedEffect(Unit) { val m = Permissions.missing(this@MainActivity); if (m.isNotEmpty()) launcher.launch(m.toTypedArray()) }
 
-        val lux = e.reg.value("phone.light")
         val tick = rememberTick(5000)
+        val lux = e.reg.value("phone.light")
         val palette = remember(settings.appearance, tick) {
             when (settings.appearance) {
                 Appearance.DAY -> DayPalette; Appearance.NIGHT -> NightPalette; Appearance.RED -> RedPalette
                 Appearance.AUTO -> if ((lux ?: 0.0) > 2500) DayPalette else NightPalette
             }
         }
-        val go: (Section) -> Unit = { s -> if (s == Section.HOME) { stack.clear(); stack.add(Section.HOME) } else stack.add(s) }
-        BackHandler(stack.size > 1) { stack.removeAt(stack.lastIndex) }
+        val open: (Page) -> Unit = { pages.add(it) }
+        val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) else if (tab != Tab.RIDE) tab = Tab.RIDE }
+        BackHandler(pages.isNotEmpty() || tab != Tab.RIDE) { back() }
         keyHandler = null
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         DoggyTheme(palette) {
             val p = LocalPalette.current
             Box(Modifier.fillMaxSize().background(p.bg).systemBarsPadding()) {
-                val back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-                when (stack.last()) {
-                    Section.HOME -> HomeScreen(e, go)
-                    Section.DASH -> DashboardScreen(e, null, back, go)
-                    Section.ROAD -> RoadScreen(e, back, go)
-                    Section.OFFROAD -> OffroadScreen(e, back)
-                    Section.RALLY -> RallyScreen(e, back) { keyHandler = it }
-                    Section.PERFORMANCE -> PerformanceScreen(e, back)
-                    Section.COMMS -> CommsScreen(e, back, go)
-                    Section.MEDIA -> MediaScreen(e, back)
-                    Section.RIDES -> RidesScreen(e, back) { rideId = it; go(Section.RIDE_DETAIL) }
-                    Section.RIDE_DETAIL -> RideDetailScreen(e, rideId, back)
-                    Section.GARAGE -> GarageScreen(e, back, go)
-                    Section.MAINTENANCE -> MaintenanceScreen(e, back)
-                    Section.BLUETOOTH -> BluetoothScreen(e, back)
-                    Section.SENSORS -> SensorLibraryScreen(e, back, go)
-                    Section.EDITOR -> EditorScreen(e, back)
-                    Section.SETTINGS -> SettingsScreen(e, back, go)
-                    Section.WARNINGS -> WarningLimitsScreen(e, back)
-                    Section.LAB -> DeviceLabScreen(e, back, go)
-                    Section.SETUP -> SetupScreen(e, this@MainActivity) { e.updateSettings { it.copy(setupDone = true) }; stack.clear(); stack.add(Section.HOME) }
+                val page = pages.lastOrNull()
+                if (page != null) {
+                    when (page) {
+                        Page.SETTINGS -> SettingsHub(e, back, open)
+                        Page.CUSTOMIZE -> CustomizeScreen(e, back, open)
+                        Page.PROFILES -> DashboardScreen(e, null, back, { })
+                        Page.PROFILE_EDITOR -> EditorScreen(e, back)
+                        Page.SENSORS -> SensorLibraryScreen(e, back) { open(Page.WARNINGS) }
+                        Page.BLUETOOTH -> BluetoothScreen(e, back)
+                        Page.NAVPREFS -> NavPrefsScreen(e, back)
+                        Page.GRAPHPREFS -> GraphPrefsScreen(e, back)
+                        Page.WARNINGS -> WarningLimitsScreen(e, back)
+                        Page.MEDIA -> MediaScreen(e, back)
+                        Page.COMMS -> CommsScreen(e, back) { open(Page.BLUETOOTH) }
+                        Page.GARAGE -> GarageScreen(e, back, diagnostics = false) { open(Page.MAINTENANCE) }
+                        Page.DIAGNOSTICS -> GarageScreen(e, back, diagnostics = true) { open(Page.MAINTENANCE) }
+                        Page.MAINTENANCE -> MaintenanceScreen(e, back)
+                        Page.LAB -> DeviceLabScreen(e, back) { open(Page.BLUETOOTH) }
+                        Page.RIDE_DETAIL -> RideDetailScreen(e, rideId, back)
+                        Page.SETUP -> SetupScreen(e, this@MainActivity) { e.updateSettings { it.copy(setupDone = true) }; pages.clear(); tab = Tab.RIDE }
+                    }
+                } else Column(Modifier.fillMaxSize()) {
+                    val sim by e.simulation.collectAsState()
+                    if (sim) SimBanner()
+                    RideHeader(e, compact = landscape) { open(Page.SETTINGS) }
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.weight(1f)) {
+                        when (tab) {
+                            Tab.RIDE -> RideDashboard(e, landscape)
+                            Tab.OFFROAD -> OffroadTab(e, landscape)
+                            Tab.RALLY -> RallyTab(e, landscape) { keyHandler = it }
+                            Tab.GRAPHS -> GraphsTab(e)
+                            Tab.HISTORY -> HistoryTab(e) { rideId = it; open(Page.RIDE_DETAIL) }
+                        }
+                    }
+                    BottomStrip(tab, landscape) { tab = it }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BottomStrip(current: Tab, compact: Boolean, onSelect: (Tab) -> Unit) {
+    val p = LocalPalette.current
+    HorizontalDivider(color = p.line, thickness = 1.dp, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.fillMaxWidth().height(if (compact) 44.dp else 56.dp)) {
+        Tab.entries.forEach { t ->
+            val sel = t == current
+            val c = if (sel) p.accent else p.dim
+            Column(Modifier.weight(1f).fillMaxHeight().clickable { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                if (compact) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(t.icon, null, tint = c, modifier = Modifier.size(18.dp))
+                    Text(" " + t.title, color = c, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                } else {
+                    Icon(t.icon, null, tint = c, modifier = Modifier.size(22.dp))
+                    Text(t.title, color = c, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }

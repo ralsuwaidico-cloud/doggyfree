@@ -9,12 +9,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import com.ralsuwaidico.doggyfree.Engine
 import com.ralsuwaidico.doggyfree.GraphPreset
-import com.ralsuwaidico.doggyfree.Section
 import com.ralsuwaidico.doggyfree.bluetooth.DeviceCategory
 import com.ralsuwaidico.doggyfree.ui.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
 
 @Composable
-fun PerformanceScreen(e: Engine, back: () -> Unit) {
+fun GraphsTab(e: Engine) {
     val p = LocalPalette.current
     val presets by e.presets.collectAsState()
     var selected by remember { mutableStateOf(listOf("speed", "ecu.rpm")) }
@@ -29,7 +32,8 @@ fun PerformanceScreen(e: Engine, back: () -> Unit) {
     val tick = rememberTick(refresh.toLong())
     val end = (if (paused) pausedAt else tick) - offsetMs
     val start = end - windowSec * 1000L
-    Screen("Live performance", back) {
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChipRow(presets.map { it.name }, emptySet()) { n -> presets.firstOrNull { it.name == n }?.let { pr -> selected = pr.sensors; normalized = pr.normalized; windowSec = pr.windowSec; offsetMs = 0; paused = false } }
         val windows = listOf("30 s" to 30, "1 min" to 60, "5 min" to 300, "15 min" to 900, "30 min" to 1800, "1 h" to 3600)
         ChipRow(windows.map { it.first }, setOf(windows.firstOrNull { it.second == windowSec }?.first ?: "")) { l -> windowSec = windows.first { it.first == l }.second; offsetMs = 0 }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -41,7 +45,8 @@ fun PerformanceScreen(e: Engine, back: () -> Unit) {
             val d = e.reg.def(id) ?: return@mapIndexedNotNull null
             Series("${d.name} (${d.unit})", d.unit, SeriesColors[i % SeriesColors.size], e.reg.history(id, start - 1000).filter { it.first <= end + 1000 })
         }
-        Card(Modifier.fillMaxWidth().height(300.dp)) {
+        Card(Modifier.fillMaxWidth().height(320.dp)) {
+            FlowLegendInline(series)
             LineChart(series, start, end, Modifier.fillMaxSize(), normalized, limits = selected.firstOrNull()?.let { e.warnings.limits(it) }, cursorMs = cursor,
                 onTap = { cursor = it },
                 onZoomPan = { zoom, pan ->
@@ -49,7 +54,6 @@ fun PerformanceScreen(e: Engine, back: () -> Unit) {
                     if (pan != 0f) { if (!paused) { paused = true; pausedAt = System.currentTimeMillis() }; offsetMs = (offsetMs - (pan * windowSec * 1000).toLong()).coerceAtLeast(0) }
                 })
         }
-        Label("Pinch to zoom, drag to pan (pauses live view), tap to place a cursor. Shaded bands show your warning limits for the first sensor.", size = 12)
         series.forEachIndexed { i, s ->
             val id = selected[i]
             val pts = s.points.filter { it.first in start..end }
@@ -58,18 +62,21 @@ fun PerformanceScreen(e: Engine, back: () -> Unit) {
             val rate = if (pts.size >= 2) (pts.last().second - pts[pts.size - 2].second) / ((pts.last().first - pts[pts.size - 2].first).coerceAtLeast(1) / 1000.0) else null
             val roll = vals.takeLast(10).takeIf { it.isNotEmpty() }?.average()
             val trend = if (vals.size >= 20) vals.takeLast(10).average() - vals.dropLast(10).takeLast(10).average() else null
-            Card(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(s.label, Modifier.weight(1f), color = s.color, bold = true)
-                    st?.let { QualityBadge(it.effectiveQuality(tick)) }
-                    SmallButton("✕") { selected = selected - id }
+            Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(p.card).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(s.color))
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(s.label, color = p.text, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                    if (vals.isEmpty()) Text("not reporting", color = p.dim, fontSize = 11.sp)
+                    else Text("min %.1f · max %.1f · avg %.1f · %s/s %s".format(vals.min(), vals.max(), vals.average(), rate?.let { "%.2f".format(it) } ?: "—",
+                        trend?.let { if (it > 0.05) "▲" else if (it < -0.05) "▼" else "▬" } ?: ""), color = p.dim, fontSize = 11.sp)
+                    cursor?.let { c -> pts.minByOrNull { kotlin.math.abs(it.first - c) }?.let { Text("cursor ${Fmt.time(it.first)}: %.2f".format(it.second), color = p.dim, fontSize = 11.sp) } }
                 }
-                if (vals.isEmpty()) Label("No data in this window — sensor not reporting")
-                else Label("now %s · min %.1f · max %.1f · avg %.1f · rolling %.1f · rate %s/s · trend %s".format(
-                    Fmt.state(st, tick), vals.min(), vals.max(), vals.average(), roll ?: 0.0, rate?.let { "%.2f".format(it) } ?: "—",
-                    trend?.let { if (it > 0.05) "▲" else if (it < -0.05) "▼" else "▬" } ?: "—"))
-                cursor?.let { c -> pts.minByOrNull { kotlin.math.abs(it.first - c) }?.let { Label("at cursor ${Fmt.time(it.first)}: %.2f".format(it.second)) } }
+                Text(Fmt.state(st, tick), color = s.color, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                st?.let { QualityBadge(it.effectiveQuality(tick), compact = true) }
+                androidx.compose.material3.TextButton({ selected = selected - id }) { Text("✕", color = p.dim) }
             }
+            @Suppress("UNUSED_VARIABLE") val unusedRoll = roll
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SmallButton("+ Add sensor", Modifier.weight(1f)) { showPicker = !showPicker }
@@ -87,14 +94,7 @@ fun PerformanceScreen(e: Engine, back: () -> Unit) {
         }
         Label("Refresh", bold = true)
         ChipRow(listOf("100 ms", "250 ms", "1 s"), setOf("$refresh ms".replace("1000 ms", "1 s"))) { refresh = when (it) { "100 ms" -> 100; "1 s" -> 1000; else -> 250 } }
-        Title("Presets")
-        presets.forEach { pr ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SmallButton(pr.name, Modifier.weight(1f)) { selected = pr.sensors; normalized = pr.normalized; windowSec = pr.windowSec; offsetMs = 0; paused = false }
-                if (pr.id.startsWith("u")) { Spacer(Modifier.width(6.dp)); SmallButton("✕") { e.savePresets(presets - pr) } }
-            }
-        }
-        Label("Longer ranges, the whole ride and custom date ranges are in Ride history → ride → graphs.", size = 12)
+        Label("Whole rides and historical playback are in History.", size = 11)
         Spacer(Modifier.height(40.dp))
     }
 }
@@ -147,19 +147,19 @@ fun MediaScreen(e: Engine, back: () -> Unit) {
 }
 
 @Composable
-fun CommsScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
+fun CommsScreen(e: Engine, back: () -> Unit, openBluetooth: () -> Unit) {
     val notes by com.ralsuwaidico.doggyfree.media.MediaHub.notifications.collectAsState()
     val slots by e.bt.slots.collectAsState()
     val audio by e.bt.audioConnected.collectAsState()
     val p = LocalPalette.current
-    Screen("Phone & helmet", back) {
+    Screen("Helmet & phone", back) {
         Card(Modifier.fillMaxWidth()) {
             Title("Connections")
             listOf(DeviceCategory.HELMET_PRIMARY, DeviceCategory.HELMET_SECONDARY, DeviceCategory.IPHONE).forEach { c ->
                 val s = slots.firstOrNull { it.category == c }
                 KV(c.title, when { s?.address == null -> "not assigned"; s.address in audio -> "connected (${s.deviceName})"; else -> "assigned, not connected" })
             }
-            SmallButton("Manage Bluetooth devices", Modifier.fillMaxWidth()) { go(Section.BLUETOOTH) }
+            SmallButton("Manage Bluetooth devices", Modifier.fillMaxWidth()) { openBluetooth() }
             SmallButton("Test helmet announcement", Modifier.fillMaxWidth()) { e.media.speak("Doggyfree helmet audio test") }
         }
         Card(Modifier.fillMaxWidth()) {
@@ -177,5 +177,51 @@ fun CommsScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
             Label("Not implemented yet: iPhone call/message notifications (ANCS), iPhone battery and destination sharing. They need the Doggyfree iPhone companion app, which is planned for a later stage. Today the iPhone can be assigned as a device, and its hotspot can be used for internet from Android's Wi-Fi settings.")
         }
         Label("Calls on the S24 itself use Android's own call screen. Messages are shown only when you have granted access.", color = p.dim, size = 12)
+    }
+}
+
+
+@Composable
+private fun FlowLegendInline(series: List<Series>) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        series.forEach { s ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(s.color))
+                Text(" " + s.label.substringBefore(" ("), color = p.dim, fontSize = 10.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Settings → Graph preferences: the main-dashboard graph and the preset list. */
+@Composable
+fun GraphPrefsScreen(e: Engine, back: () -> Unit) {
+    val presets by e.presets.collectAsState()
+    val layouts by e.rideLayouts.collectAsState()
+    Screen("Graph preferences", back) {
+        Card(Modifier.fillMaxWidth()) {
+            Title("Main dashboard graph")
+            ChipRow(presets.map { it.name }, setOfNotNull(presets.firstOrNull { it.id == layouts.portrait.presetId }?.name)) { n ->
+                presets.firstOrNull { it.name == n }?.let { pr -> e.saveRideLayouts(layouts.copy(portrait = layouts.portrait.copy(presetId = pr.id), landscape = layouts.landscape.copy(presetId = pr.id))) }
+            }
+            Label("Time window", bold = true)
+            val w = listOf("1 min" to 60, "5 min" to 300, "15 min" to 900, "30 min" to 1800)
+            ChipRow(w.map { it.first }, setOfNotNull(w.firstOrNull { it.second == layouts.portrait.windowSec }?.first)) { l ->
+                val sec = w.first { it.first == l }.second
+                e.saveRideLayouts(layouts.copy(portrait = layouts.portrait.copy(windowSec = sec), landscape = layouts.landscape.copy(windowSec = sec)))
+            }
+            Label("Tap ⇄ on the dashboard graph to switch preset while parked or riding.", size = 11)
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Title("Presets")
+            presets.forEach { pr ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Body(pr.name); Label(pr.sensors.joinToString { e.reg.def(it)?.name ?: it }, size = 11) }
+                    if (pr.id.startsWith("u")) androidx.compose.material3.TextButton({ e.savePresets(presets - pr) }) { Text("Delete") }
+                }
+            }
+            Label("Create presets in Graphs: choose sensors, then Save as preset.", size = 11)
+        }
     }
 }

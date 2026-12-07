@@ -37,6 +37,7 @@ fun LineChart(
     cursorMs: Long? = null,
     onTap: ((Long) -> Unit)? = null,
     onZoomPan: ((zoom: Float, panFraction: Float) -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     val p = LocalPalette.current
     val labelPaint = android.graphics.Paint().apply { color = p.dim.toArgb(); isAntiAlias = true }
@@ -50,8 +51,9 @@ fun LineChart(
             },
     ) {
         val w = size.width; val h = size.height
-        labelPaint.textSize = 11.sp.toPx()
-        val left = 34.dp.toPx(); val right = w - 34.dp.toPx(); val top = 4.dp.toPx(); val bottom = h - 14.dp.toPx()
+        labelPaint.textSize = (if (compact) 8.sp else 11.sp).toPx()
+        val side = (if (compact) 22.dp else 34.dp).toPx()
+        val left = side; val right = w - side; val top = 4.dp.toPx(); val bottom = h - (if (compact) 4.dp else 14.dp).toPx()
         val span = (endMs - startMs).coerceAtLeast(1)
         fun x(t: Long) = left + (t - startMs).toFloat() / span * (right - left)
 
@@ -66,7 +68,7 @@ fun LineChart(
         fun y(i: Int, v: Double): Float { val (lo, hi) = ranges[i]; return bottom - ((v - lo) / (hi - lo)).toFloat() * (bottom - top) }
 
         // threshold zones for first series
-        if (limits != null && series.isNotEmpty() && !normalized) {
+        if (limits != null && series.isNotEmpty()) {
             val (lo, hi) = ranges[0]
             fun band(a: Double, b: Double, c: Color) {
                 val y1 = y(0, b.coerceIn(lo, hi)); val y2 = y(0, a.coerceIn(lo, hi))
@@ -101,13 +103,13 @@ fun LineChart(
         drawContext.canvas.nativeCanvas.apply {
             if (normalized) { drawText("100%", 2f, top + 24f, labelPaint); drawText("0%", 2f, bottom, labelPaint) }
             else {
-                ranges.getOrNull(0)?.let { (lo, hi) -> labelPaint.color = series[0].color.toArgb(); drawText(fmt(hi), 2f, top + 24f, labelPaint); drawText(fmt(lo), 2f, bottom, labelPaint) }
-                ranges.getOrNull(1)?.let { (lo, hi) -> labelPaint.color = series[1].color.toArgb(); drawText(fmt(hi), right + 4f, top + 24f, labelPaint); drawText(fmt(lo), right + 4f, bottom, labelPaint) }
+                ranges.getOrNull(0)?.let { (lo, hi) -> labelPaint.color = series[0].color.toArgb(); drawText(fmt(hi), 2f, top + labelPaint.textSize, labelPaint); drawText(fmt(lo), 2f, bottom, labelPaint) }
+                if (!compact) ranges.getOrNull(1)?.let { (lo, hi) -> labelPaint.color = series[1].color.toArgb(); drawText(fmt(hi), right + 4f, top + labelPaint.textSize, labelPaint); drawText(fmt(lo), right + 4f, bottom, labelPaint) }
             }
             labelPaint.color = p.dim.toArgb()
-            drawText(Fmt.time(startMs), left, h - 2f, labelPaint)
+            if (!compact) drawText(Fmt.time(startMs), left, h - 2f, labelPaint)
             val endLabel = Fmt.time(endMs)
-            drawText(endLabel, right - labelPaint.measureText(endLabel), h - 2f, labelPaint)
+            if (!compact) drawText(endLabel, right - labelPaint.measureText(endLabel), h - 2f, labelPaint)
         }
 
         markers.forEach { t -> if (t in startMs..endMs) drawLine(p.critical, Offset(x(t), top), Offset(x(t), bottom), 3f) }

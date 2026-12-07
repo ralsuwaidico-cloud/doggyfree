@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ralsuwaidico.doggyfree.BuildConfig
 import com.ralsuwaidico.doggyfree.Engine
-import com.ralsuwaidico.doggyfree.Section
 import com.ralsuwaidico.doggyfree.core.SourceKind
 import com.ralsuwaidico.doggyfree.ecu.Pids
 import com.ralsuwaidico.doggyfree.rides.Exporter
@@ -17,7 +16,7 @@ import java.io.File
 
 /** Hardware validation in the real app: everything here reads real devices, except the clearly marked simulator. */
 @Composable
-fun DeviceLabScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
+fun DeviceLabScreen(e: Engine, back: () -> Unit, openBluetooth: () -> Unit) {
     val ctx = LocalContext.current
     val now = rememberTick(1000)
     val ecu by e.ecu.collectAsState()
@@ -30,7 +29,7 @@ fun DeviceLabScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
         Card(Modifier.fillMaxWidth()) {
             Title("Motorcycle ECU / OBD adapter")
             val s = ecu
-            if (s == null) { Label("No OBD adapter session. Assign and connect it in Bluetooth devices."); SmallButton("Bluetooth devices") { go(Section.BLUETOOTH) } }
+            if (s == null) { Label("No OBD adapter session. Assign and connect it in Bluetooth devices."); SmallButton("Bluetooth devices") { openBluetooth() } }
             else {
                 KV("State", s.phase.name); KV("Adapter", s.adapter.ifBlank { "—" }); KV("Adapter ID", s.adapterId.ifBlank { "—" })
                 KV("Protocol", s.protocol.ifBlank { "—" }); KV("VIN", s.vin.ifBlank { "not reported" })

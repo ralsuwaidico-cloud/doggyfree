@@ -49,9 +49,24 @@ class PhoneSensors(private val ctx: Context, private val reg: SensorRegistry) : 
     @Volatile var lastLocation: Location? = null; private set
     var onLocation: ((Location) -> Unit)? = null
 
+    /**
+     * Battery and thermal status are event-driven: Android only reports them when they change.
+     * A heartbeat re-reads them every 30 s while the source is running, so an unchanged valid value
+     * stays "Live"; it only becomes "Stale" if this source actually stops.
+     */
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            if (!running) return
+            reg.publish("phone.thermal", pm.currentThermalStatus.toDouble(), Quality.LIVE, src)
+            ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { batteryRx.onReceive(ctx, it) }
+            main.postDelayed(this, 30_000)
+        }
+    }
+
     fun start() {
         if (running) return
         running = true
+        main.postDelayed(heartbeat, 30_000)
         registerSensors()
         ctx.registerReceiver(batteryRx, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         pm.addThermalStatusListener(ctx.mainExecutor, thermal)
@@ -62,6 +77,7 @@ class PhoneSensors(private val ctx: Context, private val reg: SensorRegistry) : 
     fun stop() {
         if (!running) return
         running = false
+        main.removeCallbacks(heartbeat)
         sm.unregisterListener(this)
         runCatching { ctx.unregisterReceiver(batteryRx) }
         runCatching { pm.removeThermalStatusListener(thermal) }

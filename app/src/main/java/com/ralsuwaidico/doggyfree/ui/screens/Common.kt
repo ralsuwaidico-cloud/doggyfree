@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ralsuwaidico.doggyfree.Engine
 import com.ralsuwaidico.doggyfree.ui.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 
 fun isMoving(e: Engine): Boolean = (e.reg.value("speed") ?: e.reg.value("gps.speed") ?: 0.0) > e.settings.value.motionLockKmh
 
@@ -24,16 +25,23 @@ fun Screen(title: String, back: () -> Unit, scroll: Boolean = true, actions: @Co
     val p = LocalPalette.current
     val sim by Engine.get(androidx.compose.ui.platform.LocalContext.current).simulation.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        if (sim) Text("SIMULATION MODE — not real motorcycle data", Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFFF4FD8)).padding(6.dp),
-            color = androidx.compose.ui.graphics.Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SmallButton("‹ Back") { back() }
-            Text(title, Modifier.weight(1f).padding(horizontal = 12.dp), color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (sim) SimBanner()
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.IconButton(onClick = back) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.text)
+            }
+            Text(title, Modifier.weight(1f), color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             actions()
         }
-        val m = Modifier.fillMaxSize().padding(horizontal = 12.dp)
-        Column(if (scroll) m.verticalScroll(rememberScrollState()) else m, verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        val m = Modifier.fillMaxSize().padding(horizontal = 10.dp)
+        Column(if (scroll) m.verticalScroll(rememberScrollState()) else m, verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
+}
+
+@Composable
+fun SimBanner() {
+    Text("SIMULATION — not real motorcycle data", Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFFF4FD8)).padding(horizontal = 8.dp, vertical = 2.dp),
+        color = androidx.compose.ui.graphics.Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
 }
 
 @Composable

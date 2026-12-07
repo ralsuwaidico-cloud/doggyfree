@@ -6,24 +6,39 @@ import android.net.Uri
 import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ralsuwaidico.doggyfree.Engine
-import com.ralsuwaidico.doggyfree.Section
 import com.ralsuwaidico.doggyfree.core.Geo
+import com.ralsuwaidico.doggyfree.dashboard.TileStyle
 import com.ralsuwaidico.doggyfree.rides.Exporter
 import com.ralsuwaidico.doggyfree.rides.Gpx
 import com.ralsuwaidico.doggyfree.rides.GpxPoint
 import com.ralsuwaidico.doggyfree.rides.GpxRoute
+import com.ralsuwaidico.doggyfree.rides.TrackPoint
 import com.ralsuwaidico.doggyfree.sensors.PhoneSensors
 import com.ralsuwaidico.doggyfree.ui.*
+import com.ralsuwaidico.doggyfree.ui.ride.NavPanel
+import com.ralsuwaidico.doggyfree.ui.ride.Tile
+import com.ralsuwaidico.doggyfree.ui.ride.WarningStrip
 
 object NavApps {
     const val GMAPS = "com.google.android.apps.maps"
@@ -47,15 +62,240 @@ object NavApps {
     fun open(ctx: Context, pkg: String, split: Boolean) { ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { launch(ctx, it, split) } }
 }
 
+/** Compact action used in the riding tabs (min 48 dp tall for gloves). */
 @Composable
-fun RoadScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
+fun Action(text: String, modifier: Modifier = Modifier, highlight: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(6.dp)).background(if (highlight) p.accent.copy(alpha = 0.25f) else p.card).clickable(onClick = onClick)
+        .padding(horizontal = 4.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+// ---------------------------------------------------------------- Off-road
+
+@Composable
+fun OffroadTab(e: Engine, landscape: Boolean) {
+    val ctx = LocalContext.current
+    val p = LocalPalette.current
+    val now = rememberTick(250)
+    val nav by e.nav.collectAsState()
+    val trip by e.trip.collectAsState()
+    val rec by e.recording.collectAsState()
+    var msg by remember { mutableStateOf<String?>(null) }
+    var markMenu by remember { mutableStateOf(false) }
+    var routeMenu by remember { mutableStateOf(false) }
+    var waypoints by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { ctx.contentResolver.openInputStream(uri)!!.use { Gpx.parse(it, "Imported route") } }
+            .onSuccess { r -> e.loadRoute(r); r.waypoints.forEach { w -> e.db.addWaypoint(w.name ?: "GPX waypoint", "gpx", w.lat, w.lon) }; msg = "Loaded ${r.name}: ${r.track.size} points" }
+            .onFailure { msg = "Could not read GPX: ${it.message}" }
+    }
+    val gaia = NavApps.gaia(ctx)
+    val fix = e.currentFix()
+
+    @Composable fun readings(mod: Modifier) {
+        Column(mod, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("gps.speed", "gps.alt", "ecu.coolant", "ecu.fuel_level").forEach { Tile(e, it, TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight()) }
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                TripTile("TRIP A", trip.a, Modifier.weight(1f).fillMaxHeight()) { e.resetTrip('a') }
+                TripTile("TRIP B", trip.b, Modifier.weight(1f).fillMaxHeight()) { e.resetTrip('b') }
+                Tile(e, "nav.start_dist", TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight())
+                Tile(e, "calc.fuel_to_start", TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+    }
+
+    @Composable fun actions(mod: Modifier) {
+        Row(mod, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.weight(1f)) {
+                Action("Mark ▾", Modifier.fillMaxWidth()) { markMenu = true }
+                DropdownMenu(markMenu, { markMenu = false }) {
+                    listOf("camp" to "Camp", "fuel" to "Fuel", "danger" to "Obstacle", "meet" to "Meeting point", "emergency" to "Emergency", "point" to "Position").forEach { (t, n) ->
+                        DropdownMenuItem(text = { Text(n) }, onClick = {
+                            markMenu = false
+                            if (fix == null) msg = "No GPS fix yet" else { e.markPosition(t, n + " " + Fmt.time(System.currentTimeMillis())); if (t == "camp") e.setCamp(fix.lat, fix.lon); msg = "$n marked" }
+                        })
+                    }
+                    DropdownMenuItem(text = { Text("Set start point here") }, onClick = { markMenu = false; e.setStartHere(); msg = "Start point set" })
+                }
+            }
+            Action("Waypoints", Modifier.weight(1f)) { waypoints = true }
+            Box(Modifier.weight(1f)) {
+                Action("Route ▾", Modifier.fillMaxWidth(), highlight = nav.route != null) { routeMenu = true }
+                DropdownMenu(routeMenu, { routeMenu = false }) {
+                    DropdownMenuItem(text = { Text("Import GPX…") }, onClick = { routeMenu = false; pick.launch(arrayOf("*/*")) })
+                    DropdownMenuItem(text = { Text("Backtrack this ride") }, onClick = {
+                        routeMenu = false
+                        val t = rec.rideId?.let { e.db.track(it) }.orEmpty()
+                        if (t.size < 2) msg = "Nothing recorded yet in this ride" else { e.loadRoute(GpxRoute("Backtrack", t.map { GpxPoint(it.lat, it.lon, it.alt) }, emptyList()), reversed = true); msg = "Backtracking" }
+                    })
+                    DropdownMenuItem(text = { Text("Reverse route") }, enabled = nav.route != null, onClick = { routeMenu = false; nav.route?.let { e.loadRoute(it, !nav.reversed) } })
+                    DropdownMenuItem(text = { Text("Share route as GPX (Gaia)") }, onClick = {
+                        routeMenu = false
+                        val r = nav.route
+                        val tp = r?.track?.map { TrackPoint(0, it.lat, it.lon, it.ele, null) } ?: rec.rideId?.let { e.db.track(it) }.orEmpty()
+                        if (tp.isEmpty()) msg = "No route or ride to share" else Exporter.share(ctx, Exporter.write(ctx, "doggyfree-route.gpx", Gpx.write(r?.name ?: "Doggyfree ride", tp, e.db.waypoints())), "application/gpx+xml")
+                    })
+                    DropdownMenuItem(text = { Text("Clear route") }, enabled = nav.route != null, onClick = { routeMenu = false; e.loadRoute(null) })
+                    DropdownMenuItem(text = { Text("Calibrate level (bike upright)") }, onClick = { routeMenu = false; e.phone.calibrateLevel(); msg = "Level calibrated" })
+                }
+            }
+            Action(if (gaia != null) "Gaia ⧉" else "Gaia n/a", Modifier.weight(1f)) {
+                if (gaia != null) NavApps.open(ctx, gaia, true) else msg = "Gaia GPS is not installed (install from Google Play; download offline maps inside Gaia)"
+            }
+        }
+    }
+
+    @Composable fun routeLine() {
+        val r = nav.route
+        val line = when {
+            msg != null -> msg!!
+            r != null -> "${r.name}${if (nav.reversed) " (reversed)" else ""} · ${nav.routeIndex + 1}/${r.track.size}" + (nav.offRouteM?.let { " · off route %.0f m".format(it) } ?: "")
+            fix != null -> Geo.formatLatLon(fix.lat, fix.lon) + " · ±%.0f m".format(e.reg.value("gps.accuracy") ?: 0.0)
+            else -> "Waiting for GPS"
+        }
+        val off = (nav.offRouteM ?: 0.0) > 100
+        Text(line, Modifier.fillMaxWidth().clickable { msg = null }, color = if (off) p.critical else p.dim, fontSize = 11.sp, maxLines = 1)
+    }
+
+    if (!landscape) Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        NavPanel(e, now, {}, Modifier.fillMaxWidth().weight(1f), showGaia = false)
+        routeLine()
+        readings(Modifier.fillMaxWidth().height(150.dp))
+        actions(Modifier.fillMaxWidth())
+        WarningStrip(e)
+    } else Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        NavPanel(e, now, {}, Modifier.weight(0.52f).fillMaxHeight(), showGaia = false)
+        Column(Modifier.weight(0.48f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            readings(Modifier.fillMaxWidth().weight(1f))
+            routeLine()
+            actions(Modifier.fillMaxWidth())
+            WarningStrip(e)
+        }
+    }
+
+    if (waypoints) AlertDialog(onDismissRequest = { waypoints = false }, confirmButton = { TextButton({ waypoints = false }) { Text("Close") } },
+        title = { Text("Waypoints") }, text = {
+            val wps = remember { e.db.waypoints() }
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (wps.isEmpty()) Text("None yet. Use Mark to save positions, or import a GPX file.")
+                wps.forEach { w ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(w.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(fix?.let { "%.2f km · %03.0f°".format(Geo.distanceM(it.lat, it.lon, w.lat, w.lon) / 1000, PhoneSensors.bearing(it.lat, it.lon, w.lat, w.lon)) } ?: Geo.formatLatLon(w.lat, w.lon), fontSize = 12.sp)
+                        }
+                        TextButton({ e.setTarget(w.name, w.lat, w.lon); waypoints = false }) { Text("Go") }
+                        TextButton({ e.db.deleteWaypoint(w.id); waypoints = false }) { Text("Delete") }
+                    }
+                }
+                if (nav.targetLat != null) TextButton({ e.setTarget(null, null, null); waypoints = false }) { Text("Clear current target") }
+            }
+        })
+}
+
+@Composable
+fun TripTile(label: String, km: Double, modifier: Modifier, onReset: () -> Unit) {
+    val p = LocalPalette.current
+    var confirm by remember { mutableStateOf(false) }
+    Column(modifier.clip(RoundedCornerShape(6.dp)).background(p.card).clickable { if (confirm) { onReset(); confirm = false } else confirm = true }.padding(horizontal = 7.dp, vertical = 5.dp)) {
+        Text(label, color = p.dim, style = Type.label.copy(fontSize = 9.sp))
+        Text("%.2f".format(km), Modifier.weight(1f), color = p.text, style = Type.number.copy(fontSize = 22.sp), maxLines = 1)
+        Text(if (confirm) "TAP AGAIN TO RESET" else "km", color = if (confirm) p.caution else p.dim, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+// ---------------------------------------------------------------- Rally
+
+@Composable
+fun RallyTab(e: Engine, landscape: Boolean, setKeys: (((Int) -> Boolean)?) -> Unit) {
+    val p = LocalPalette.current
+    val now = rememberTick(250)
+    val nav by e.nav.collectAsState()
+    val trip by e.trip.collectAsState()
+    // Handlebar remote: most rally remotes send media or volume keys.
+    setKeys { code ->
+        when (code) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_DPAD_UP -> { e.adjustRally(0.01); true }
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_DPAD_DOWN -> { e.adjustRally(-0.01); true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_ENTER -> { e.resetTrip('r'); true }
+            else -> false
+        }
+    }
+    val heading = e.reg.value("gps.heading") ?: e.reg.value("phone.compass")
+
+    @Composable fun capPanel(mod: Modifier) {
+        Column(mod.clip(RoundedCornerShape(7.dp)).background(p.card).padding(8.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { Compass(e, now, big = true) }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Action("−10", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: heading ?: 0.0) - 10 + 360) % 360) }
+                Action("−1", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: heading ?: 0.0) - 1 + 360) % 360) }
+                Action("CAP = HDG", Modifier.weight(1.4f), highlight = true) { e.setCap(heading) }
+                Action("+1", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: heading ?: 0.0) + 1) % 360) }
+                Action("+10", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: heading ?: 0.0) + 10) % 360) }
+            }
+        }
+    }
+
+    @Composable fun tripPanel(mod: Modifier) {
+        Column(mod.clip(RoundedCornerShape(7.dp)).background(p.card).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("RALLY TRIP", color = p.dim, style = Type.label, modifier = Modifier.weight(1f))
+                Text("${trip.rallyCorrections} corrections", color = p.dim, fontSize = 10.sp)
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                val size = minOf(maxHeight.value * 0.75f, maxWidth.value / 4.2f, 96f)
+                Text("%.2f".format(trip.rally), color = p.text, style = Type.number.copy(fontSize = size.sp), maxLines = 1)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Action("−1", Modifier.weight(1f)) { e.adjustRally(-1.0) }
+                Action("−0.1", Modifier.weight(1f)) { e.adjustRally(-0.1) }
+                Action("−.01", Modifier.weight(1f)) { e.adjustRally(-0.01) }
+                Action("+.01", Modifier.weight(1f)) { e.adjustRally(0.01) }
+                Action("+0.1", Modifier.weight(1f)) { e.adjustRally(0.1) }
+                Action("+1", Modifier.weight(1f)) { e.adjustRally(1.0) }
+                Action("RST", Modifier.weight(1f)) { e.resetTrip('r') }
+            }
+        }
+    }
+
+    @Composable fun tiles(mod: Modifier) {
+        Row(mod, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("gps.speed", "nav.wp_dist", "nav.wp_bearing", "ecu.coolant").forEach { Tile(e, it, TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight()) }
+        }
+    }
+
+    if (!landscape) Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        capPanel(Modifier.fillMaxWidth().weight(1f))
+        tripPanel(Modifier.fillMaxWidth().weight(1f))
+        tiles(Modifier.fillMaxWidth().height(76.dp))
+        nav.route?.let { r -> Text("Route ${r.name}: ${(100.0 * nav.routeIndex / r.track.size.coerceAtLeast(1)).toInt()} %", color = p.dim, fontSize = 11.sp) }
+        WarningStrip(e)
+    } else Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        capPanel(Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            tripPanel(Modifier.fillMaxWidth().weight(1f))
+            tiles(Modifier.fillMaxWidth().height(64.dp))
+            WarningStrip(e)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Navigation preferences (Settings)
+
+@Composable
+fun NavPrefsScreen(e: Engine, back: () -> Unit) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
     var split by remember { mutableStateOf(true) }
     val nav by e.nav.collectAsState()
-    DashboardScreen(e, "road", back, go) {
+    Screen("Navigation", back) {
         Card(Modifier.fillMaxWidth()) {
-            Title("Navigate")
+            Title("Road navigation")
             MovingLock(e, "Typing a destination") {
                 Column {
                     TextField("Destination (place or address)", query) { query = it }
@@ -65,180 +305,19 @@ fun RoadScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
                     }
                 }
             }
-            nav.targetLat?.let { lat -> SmallButton("Navigate to ${nav.targetName ?: "target"}", Modifier.fillMaxWidth()) { NavApps.googleNav(ctx, lat, nav.targetLon!!, split) } }
+            nav.targetLat?.let { lat -> SmallButton("Navigate to ${nav.targetName ?: "target"} with Google Maps", Modifier.fillMaxWidth()) { NavApps.googleNav(ctx, lat, nav.targetLon!!, split) } }
             ToggleRow("Open beside the dashboard (split screen)", split) { split = it }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Title("Apps")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton("Open Google Maps", Modifier.weight(1f)) { NavApps.open(ctx, NavApps.GMAPS, split) }
-                SmallButton("Open Waze", Modifier.weight(1f)) { NavApps.open(ctx, NavApps.WAZE, split) }
-                NavApps.gaia(ctx)?.let { g -> SmallButton("Open Gaia GPS", Modifier.weight(1f)) { NavApps.open(ctx, g, split) } }
+                SmallButton("Gaia GPS", Modifier.weight(1f)) { NavApps.gaia(ctx)?.let { NavApps.open(ctx, it, split) } }
+                SmallButton("Google Maps", Modifier.weight(1f)) { NavApps.open(ctx, NavApps.GMAPS, split) }
+                SmallButton("Waze", Modifier.weight(1f)) { NavApps.open(ctx, NavApps.WAZE, split) }
             }
-            Label("Google Maps is launched in two-wheeler mode. Installed: " + listOfNotNull(
-                "Google Maps".takeIf { NavApps.installed(ctx, NavApps.GMAPS) }, "Waze".takeIf { NavApps.installed(ctx, NavApps.WAZE) }, "Gaia GPS".takeIf { NavApps.gaia(ctx) != null }).joinToString().ifBlank { "none found" })
+            KV("Installed", listOfNotNull("Gaia GPS".takeIf { NavApps.gaia(ctx) != null }, "Google Maps".takeIf { NavApps.installed(ctx, NavApps.GMAPS) },
+                "Waze".takeIf { NavApps.installed(ctx, NavApps.WAZE) }).joinToString().ifBlank { "none found" })
+            Label("Gaia GPS is the off-road map: download offline maps inside Gaia. Doggyfree keeps recording, graphing and warning in the background while Gaia or Maps is open. The dashboard's left panel is Doggyfree's own track preview, not a Gaia map.", size = 12)
         }
-    }
-}
-
-@Composable
-fun OffroadScreen(e: Engine, back: () -> Unit) {
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val now = rememberTick(500)
-    val nav by e.nav.collectAsState()
-    val trip by e.trip.collectAsState()
-    val rec by e.recording.collectAsState()
-    var msg by remember { mutableStateOf<String?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching { ctx.contentResolver.openInputStream(uri)!!.use { Gpx.parse(it, "Imported route") } }
-            .onSuccess { r -> e.loadRoute(r); r.waypoints.forEach { w -> e.db.addWaypoint(w.name ?: "GPX waypoint", "gpx", w.lat, w.lon) }; msg = "Loaded ${r.name}: ${r.track.size} points, ${r.waypoints.size} waypoints" }
-            .onFailure { msg = "Could not read GPX: ${it.message}" }
-    }
-    Screen("Off-road", back) {
-        StatusStrip(e)
-        Card(Modifier.fillMaxWidth()) {
-            Title("Gaia GPS")
-            val gaia = NavApps.gaia(ctx)
-            if (gaia == null) Label("Gaia GPS is not installed. Install it from Google Play; download offline maps inside Gaia (Gaia's own subscription and map rules apply).")
-            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Gaia full screen", Modifier.weight(1f)) { NavApps.open(ctx, gaia, false) }
-                BigButton("Gaia + telemetry (split)", Modifier.weight(1f)) { NavApps.open(ctx, gaia, true) }
-            }
-            Label("Telemetry, warnings, helmet announcements and breadcrumb recording keep running in the background while Gaia is open. Return here with the recent-apps button.", size = 12)
-        }
-        Card(Modifier.fillMaxWidth().height(320.dp)) { TrackMini(e, Modifier.fillMaxSize()) }
-        Label("Offline breadcrumb view: orange = this ride, blue = loaded route, white ring = start. Full offline maps (MapLibre) arrive in a later build.", size = 12)
-        Card(Modifier.fillMaxWidth().height(160.dp)) { Compass(e, now) }
-        val fix = e.currentFix()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Card(Modifier.weight(1f)) { Label("GPS speed"); Big(e.reg.value("gps.speed")?.let { "%.0f".format(it) } ?: "—", "km/h") }
-            Card(Modifier.weight(1f)) { Label("Altitude"); Big(e.reg.value("gps.alt")?.let { "%.0f".format(it) } ?: "—", "m") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Card(Modifier.weight(1f)) { Label("Pitch (est.)"); Big(e.reg.value("phone.pitch")?.let { "%.0f°".format(it) } ?: "—", "") }
-            Card(Modifier.weight(1f)) { Label("Roll (est.)"); Big(e.reg.value("phone.roll")?.let { "%.0f°".format(it) } ?: "—", "") }
-            Card(Modifier.weight(1f)) { Label("Gradient (est.)"); Big(e.reg.value("ride.gradient")?.let { "%.0f%%".format(it) } ?: "—", "") }
-        }
-        SmallButton("Calibrate level (bike upright on flat ground)", Modifier.fillMaxWidth()) { e.phone.calibrateLevel() }
-        Card(Modifier.fillMaxWidth()) {
-            Body(fix?.let { Geo.formatLatLon(it.lat, it.lon) } ?: "Waiting for GPS…", bold = true)
-            Label("Accuracy ${e.reg.value("gps.accuracy")?.let { "%.0f m".format(it) } ?: "—"} · satellites ${e.reg.value("gps.sats")?.toInt() ?: "—"}")
-            if (fix != null) {
-                nav.startLat?.let { KV("Start", "%.2f km · %03.0f°".format(Geo.distanceM(fix.lat, fix.lon, it, nav.startLon!!) / 1000, PhoneSensors.bearing(fix.lat, fix.lon, it, nav.startLon!!))) }
-                nav.campLat?.let { KV("Camp", "%.2f km · %03.0f°".format(Geo.distanceM(fix.lat, fix.lon, it, nav.campLon!!) / 1000, PhoneSensors.bearing(fix.lat, fix.lon, it, nav.campLon!!))) }
-            }
-            KV("Fuel needed to return (est.)", e.reg.value("calc.fuel_to_start")?.let { "%.1f L".format(it) } ?: "needs ECU fuel data")
-            KV("Fuel remaining", e.reg.value("calc.fuel_remaining")?.let { "%.1f L".format(it) } ?: "—")
-            KV("Engine temperature", e.reg.value("ecu.coolant")?.let { "%.0f °C".format(it) } ?: "—")
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Trip meters")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) { Label("Trip A"); Big("%.2f".format(trip.a), "km"); SmallButton("Reset A") { e.resetTrip('a') } }
-                Column(Modifier.weight(1f)) { Label("Trip B"); Big("%.2f".format(trip.b), "km"); SmallButton("Reset B") { e.resetTrip('b') } }
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Mark this position")
-            val marks = listOf("camp" to "Camp", "fuel" to "Fuel", "danger" to "Obstacle", "meet" to "Meeting point", "emergency" to "Emergency", "point" to "Position")
-            marks.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (t, n) -> BigButton(n, Modifier.weight(1f)) {
-                        if (fix == null) msg = "No GPS fix yet" else { e.markPosition(t, n + " " + Fmt.time(System.currentTimeMillis())); if (t == "camp") e.setCamp(fix.lat, fix.lon); msg = "$n marked" }
-                    } }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-            SmallButton("Set start point here", Modifier.fillMaxWidth()) { e.setStartHere() }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Routes")
-            nav.route?.let { r ->
-                Body("${r.name}${if (nav.reversed) " (reversed)" else ""} — point ${nav.routeIndex + 1} of ${r.track.size}")
-                nav.offRouteM?.let { Label("Off route by %.0f m".format(it), color = if (it > 100) p.critical else p.normal, bold = true) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton("Import GPX", Modifier.weight(1f)) { pick.launch(arrayOf("*/*")) }
-                SmallButton("Reverse", Modifier.weight(1f)) { nav.route?.let { e.loadRoute(it, !nav.reversed) } }
-                SmallButton("Clear", Modifier.weight(1f)) { e.loadRoute(null) }
-            }
-            SmallButton("Backtrack: follow this ride back to the start", Modifier.fillMaxWidth()) {
-                val id = rec.rideId
-                val t = id?.let { e.db.track(it) }.orEmpty()
-                if (t.size < 2) msg = "Nothing recorded yet in this ride" else { e.loadRoute(GpxRoute("Backtrack", t.map { GpxPoint(it.lat, it.lon, it.alt) }, emptyList()), reversed = true); msg = "Backtracking ${t.size} points" }
-            }
-            SmallButton("Send current route to Gaia GPS / other app (GPX)", Modifier.fillMaxWidth()) {
-                val r = nav.route
-                val tp = r?.track?.map { com.ralsuwaidico.doggyfree.rides.TrackPoint(0, it.lat, it.lon, it.ele, null) } ?: rec.rideId?.let { e.db.track(it) }.orEmpty()
-                if (tp.isEmpty()) msg = "No route or ride to share" else Exporter.share(ctx, Exporter.write(ctx, "doggyfree-route.gpx", Gpx.write(r?.name ?: "Doggyfree ride", tp, e.db.waypoints())), "application/gpx+xml")
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Waypoints")
-            val wps = remember(now / 5000) { e.db.waypoints() }
-            if (wps.isEmpty()) Label("None yet")
-            wps.take(30).forEach { w ->
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Body(w.name)
-                        Label(fix?.let { "%.2f km · %03.0f°".format(Geo.distanceM(it.lat, it.lon, w.lat, w.lon) / 1000, PhoneSensors.bearing(it.lat, it.lon, w.lat, w.lon)) } ?: Geo.formatLatLon(w.lat, w.lon))
-                    }
-                    SmallButton("Go") { e.setTarget(w.name, w.lat, w.lon) }
-                    Spacer(Modifier.width(6.dp))
-                    SmallButton("✕") { e.db.deleteWaypoint(w.id) }
-                }
-            }
-        }
-        msg?.let { Label(it, color = p.accent, bold = true) }
-        Spacer(Modifier.height(40.dp))
-    }
-}
-
-@Composable
-private fun Big(v: String, unit: String) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
-        Text(v, color = LocalPalette.current.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-        Label(" $unit")
-    }
-}
-
-@Composable
-fun RallyScreen(e: Engine, back: () -> Unit, setKeys: (((Int) -> Boolean)?) -> Unit) {
-    val now = rememberTick(250)
-    val nav by e.nav.collectAsState()
-    val trip by e.trip.collectAsState()
-    // Handlebar remote: most BLE/BT rally remotes send media or volume keys.
-    setKeys { code ->
-        when (code) {
-            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_DPAD_UP -> { e.adjustRally(0.01); true }
-            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_DPAD_DOWN -> { e.adjustRally(-0.01); true }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_ENTER -> { e.resetTrip('r'); true }
-            else -> false
-        }
-    }
-    Screen("Rally", back) {
-        Card(Modifier.fillMaxWidth().height(220.dp)) { Compass(e, now, big = true) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("CAP −10", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: e.reg.value("gps.heading") ?: 0.0) - 10 + 360) % 360) }
-            BigButton("CAP −1", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: 0.0) - 1 + 360) % 360) }
-            BigButton("CAP +1", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: 0.0) + 1) % 360) }
-            BigButton("CAP +10", Modifier.weight(1f)) { e.setCap(((nav.capHeading ?: e.reg.value("gps.heading") ?: 0.0) + 10) % 360) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("CAP = current heading", Modifier.weight(2f)) { e.setCap(e.reg.value("gps.heading") ?: e.reg.value("phone.compass")) }
-            BigButton("Clear CAP", Modifier.weight(1f)) { e.setCap(null) }
-        }
-        Card(Modifier.fillMaxWidth().height(230.dp)) { TripWidget(e) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("−1.0", Modifier.weight(1f)) { e.adjustRally(-1.0) }
-            BigButton("+1.0", Modifier.weight(1f)) { e.adjustRally(1.0) }
-            BigButton("Reset", Modifier.weight(1f)) { e.resetTrip('r') }
-        }
-        Label("Corrections this stage: ${trip.rallyCorrections}. Handlebar remote: Up/Next = +0.01, Down/Previous = −0.01, Play/Enter = reset.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Card(Modifier.weight(1f)) { Label("GPS speed"); Big(e.reg.value("gps.speed")?.let { "%.0f".format(it) } ?: "—", "km/h") }
-            Card(Modifier.weight(1f)) { Label("Waypoint"); Big(e.reg.value("nav.wp_dist")?.let { "%.2f".format(it) } ?: "—", "km") ; Label(e.reg.value("nav.wp_bearing")?.let { "bearing %03.0f°".format(it) } ?: "no waypoint") }
-        }
-        nav.route?.let { r -> Card(Modifier.fillMaxWidth()) { Body("Route progress: ${(100.0 * nav.routeIndex / r.track.size.coerceAtLeast(1)).toInt()} %"); Label(r.name) } }
-        Label("Digital roadbook files (e.g. RNS) are not supported yet; GPX routes and waypoints are.", size = 12)
     }
 }

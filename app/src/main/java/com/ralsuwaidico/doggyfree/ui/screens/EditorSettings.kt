@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ralsuwaidico.doggyfree.Engine
-import com.ralsuwaidico.doggyfree.Section
 import com.ralsuwaidico.doggyfree.core.Appearance
 import com.ralsuwaidico.doggyfree.dashboard.DashPage
 import com.ralsuwaidico.doggyfree.dashboard.Dashboard
@@ -130,66 +129,6 @@ fun EditorScreen(e: Engine, back: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(40.dp))
-    }
-}
-
-@Composable
-fun SettingsScreen(e: Engine, back: () -> Unit, go: (Section) -> Unit) {
-    val s by e.settings.collectAsState()
-    val ctx = LocalContext.current
-    var msg by remember { mutableStateOf<String?>(null) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(e.backupJson().toByteArray()) } }.onSuccess { msg = "Backup saved" }.onFailure { msg = "Backup failed: ${it.message}" }
-    }
-    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching { e.restoreJson(ctx.contentResolver.openInputStream(uri)!!.bufferedReader().readText()) }.onSuccess { msg = "Restored $it files — restart the app to apply" }.onFailure { msg = "Restore failed: ${it.message}" }
-    }
-    Screen("Settings & automation", back) {
-        Card(Modifier.fillMaxWidth()) {
-            Title("Appearance")
-            ChipRow(Appearance.entries.map { it.title }, setOf(s.appearance.title)) { t -> e.updateSettings { it.copy(appearance = Appearance.entries.first { a -> a.title == t }) } }
-            ToggleRow("Keep screen on", s.keepScreenOn) { v -> e.updateSettings { it.copy(keepScreenOn = v) } }
-            ToggleRow("Screen burn-in protection", s.burnInShift, "Shifts the dashboard a few pixels every minute") { v -> e.updateSettings { it.copy(burnInShift = v) } }
-            Label("Automatic switches to high-contrast daylight above about 2,500 lux. Screen brightness follows Samsung's adaptive brightness.", size = 12)
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Ignition & recording")
-            ToggleRow("Start with ignition power", s.autoStartOnPower, "Charging power on = start dashboard and connect devices") { v -> e.updateSettings { it.copy(autoStartOnPower = v) } }
-            NumberField("Shutdown delay after power off (s)", s.shutdownDelaySec.toDouble(), { v -> e.updateSettings { it.copy(shutdownDelaySec = (v ?: 90.0).toInt().coerceIn(5, 3600)) } }, Modifier.fillMaxWidth())
-            ToggleRow("Record rides automatically", s.autoRecord) { v -> e.updateSettings { it.copy(autoRecord = v) } }
-            NumberField("Start recording above (km/h)", s.autoRecordSpeedKmh, { v -> e.updateSettings { it.copy(autoRecordSpeedKmh = v ?: 10.0) } }, Modifier.fillMaxWidth())
-            NumberField("Lock editing above (km/h)", s.motionLockKmh, { v -> e.updateSettings { it.copy(motionLockKmh = (v ?: 8.0).coerceAtLeast(3.0)) } }, Modifier.fillMaxWidth())
-            SmallButton("Run setup wizard again", Modifier.fillMaxWidth()) { go(Section.SETUP) }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Warnings")
-            ToggleRow("Announce warnings in the helmet", s.announceWarnings) { v -> e.updateSettings { it.copy(announceWarnings = v) } }
-            Label("Warning volume ${(s.warningVolume * 100).toInt()} %")
-            androidx.compose.material3.Slider(s.warningVolume, { v -> e.updateSettings { it.copy(warningVolume = v) } }, valueRange = 0.2f..1f)
-            SmallButton("Test announcement") { e.media.speak("Caution: coolant temperature test") }
-            BigButton("Warning limits", Modifier.fillMaxWidth()) { go(Section.WARNINGS) }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Emergency")
-            TextField("Emergency contact name", s.emergencyContactName) { v -> e.updateSettings { it.copy(emergencyContactName = v) } }
-            TextField("Emergency contact phone", s.emergencyContactPhone) { v -> e.updateSettings { it.copy(emergencyContactPhone = v) } }
-            Label("SOS on the Home screen opens a text message to this contact with your GPS position; you press Send. It depends on mobile coverage and is not a substitute for a satellite messenger or professional emergency equipment. Automatic crash detection is not implemented yet.", size = 12)
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Title("Backup & restore")
-            Label("Backs up settings, dashboards, limits, garage, device slots and graph presets. Ride history lives in the app database and is included in Android's own backup.", size = 12)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallButton("Save backup", Modifier.weight(1f)) { save.launch("doggyfree-backup.json") }
-                SmallButton("Restore", Modifier.weight(1f)) { restore.launch(arrayOf("application/json", "*/*")) }
-            }
-        }
-        BigButton("Bluetooth devices", Modifier.fillMaxWidth()) { go(Section.BLUETOOTH) }
-        BigButton("Device Lab", Modifier.fillMaxWidth()) { go(Section.LAB) }
-        msg?.let { Label(it, bold = true, color = LocalPalette.current.accent) }
-        Label("Doggyfree ${com.ralsuwaidico.doggyfree.BuildConfig.VERSION_NAME}", size = 12)
         Spacer(Modifier.height(40.dp))
     }
 }

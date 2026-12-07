@@ -18,19 +18,24 @@ import com.ralsuwaidico.doggyfree.rides.Gpx
 import com.ralsuwaidico.doggyfree.rides.Ride
 import com.ralsuwaidico.doggyfree.rides.TrackPoint
 import com.ralsuwaidico.doggyfree.ui.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
 @Composable
-fun RidesScreen(e: Engine, back: () -> Unit, open: (Long) -> Unit) {
+fun HistoryTab(e: Engine, open: (Long) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var showSim by remember { mutableStateOf(false) }
+    var showSim by remember { mutableStateOf(e.simulation.value) }
     var filter by remember { mutableStateOf("All") }
     var compare by remember { mutableStateOf(setOf<Long>()) }
     var comparing by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     val rides = remember(query, showSim, version) { e.db.rides(showSim, query) }.filter { filter == "All" || (filter == "Off-road") == it.offroad }
     if (comparing) { CompareView(e, rides.filter { it.id in compare }) { comparing = false }; return }
-    Screen("Ride history", back) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TextField("Search name or notes", query) { query = it }
         ChipRow(listOf("All", "Road", "Off-road"), setOf(filter)) { filter = it }
         ToggleRow("Show simulation rides", showSim) { showSim = it }
@@ -40,15 +45,18 @@ fun RidesScreen(e: Engine, back: () -> Unit, open: (Long) -> Unit) {
         rides.forEach { r ->
             val month = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.UK).format(java.util.Date(r.startMs))
             if (month != lastMonth) { Title(month); lastMonth = month }
-            Card(Modifier.fillMaxWidth().clickable { open(r.id) }, highlight = if (r.id in compare) LocalPalette.current.accent else null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Body(r.name + (if (r.simulated) "  [SIMULATION]" else ""), bold = true)
-                        Label("${Fmt.date(r.startMs)} · %.1f km · ${Fmt.duration(r.movingMs)} moving · max %.0f km/h · ${if (r.offroad) "off-road" else "road"}".format(r.distanceM / 1000, r.maxSpeed))
-                        if (r.warnings > 0 || r.interruptions > 0) Label("${r.warnings} warnings · ${r.interruptions} connection interruptions")
+            Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(if (r.id in compare) p.cardHi else p.card)
+                .clickable { open(r.id) }.padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Text(r.name, color = p.text, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                        if (r.simulated) androidx.compose.material3.Text("  SIM", color = androidx.compose.ui.graphics.Color(0xFFFF4FD8), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        if (r.offroad) androidx.compose.material3.Text("  OFF-ROAD", color = p.dim, fontSize = 10.sp)
                     }
-                    SmallButton(if (r.id in compare) "✓" else "Compare") { compare = if (r.id in compare) compare - r.id else compare + r.id }
+                    androidx.compose.material3.Text("%.1f km · %s · max %.0f km/h%s".format(r.distanceM / 1000, Fmt.duration(r.movingMs), r.maxSpeed,
+                        if (r.warnings > 0) " · ${r.warnings} warnings" else ""), color = p.dim, fontSize = 12.sp, maxLines = 1)
                 }
+                androidx.compose.material3.Checkbox(r.id in compare, { compare = if (r.id in compare) compare - r.id else compare + r.id })
             }
         }
         if (rides.isEmpty()) Label("No rides yet. Recording starts automatically above ${e.settings.value.autoRecordSpeedKmh.toInt()} km/h, or press ● Rec on the dashboard.")

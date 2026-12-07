@@ -146,3 +146,18 @@ class MiscTest {
         com.ralsuwaidico.doggyfree.ui.screens.pack(ws).forEach { row -> assertTrue(row.sumOf { it.w } <= 4) }
     }
 }
+
+class RideLayoutTest {
+    @Test fun defaultTilesAreTheAgreedEight() {
+        val ids = SensorCatalog.all.map { it.id }.toSet()
+        val d = com.ralsuwaidico.doggyfree.dashboard.RideLayout()
+        assertEquals(listOf("speed", "ecu.rpm", "ecu.tps", "calc.hp", "ecu.coolant", "ecu.battery_v", "ecu.fuel_level", "trip.a"), d.tiles)
+        d.tiles.forEach { assertTrue(it in ids) }
+    }
+    @Test fun shortNamesFitTiles() {
+        SensorCatalog.all.forEach { def ->
+            val s = com.ralsuwaidico.doggyfree.dashboard.ShortNames.of(def.id, def.name)
+            assertTrue("${def.id} -> $s", s.isNotBlank() && s.length <= 12)
+        }
+    }
+}

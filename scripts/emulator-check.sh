@@ -1,28 +1,39 @@
 #!/bin/bash
-# Installs the debug APK on an emulator, opens every section with clearly-marked simulation data,
-# captures screenshots and fails if the app crashes. Run by GitHub Actions.
+# Installs the debug APK on an S24-sized emulator, opens the redesigned screens with clearly-marked
+# simulation data, captures screenshots and fails if the app crashes. Run by GitHub Actions.
 set -u
 PKG=com.ralsuwaidico.doggyfree
 mkdir -p shots
+# Approximate Samsung Galaxy S24: 1080 x 2340 px, density 450 (≈384 dp wide)
+adb shell wm size 1080x2340
+adb shell wm density 450
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_CONNECT BLUETOOTH_SCAN POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+adb shell settings put system accelerometer_rotation 0
 adb logcat -c
 fail=0
-# First launch exactly as a new user sees it (setup wizard, no simulation)
-adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 8
-adb exec-out screencap -p > shots/00_first_launch.png
-i=1
-for s in HOME DASH ROAD OFFROAD RALLY PERFORMANCE COMMS MEDIA RIDES GARAGE MAINTENANCE BLUETOOTH SENSORS EDITOR SETTINGS WARNINGS LAB; do
+shot() { # name section extra wait
   adb shell am force-stop $PKG
-  # Editing screens lock while moving, so they are captured parked (no simulated speed).
-  case $s in EDITOR|GARAGE|MAINTENANCE) extra="";; *) extra="--ez sim true --ez rec true";; esac
-  adb shell am start -W -n $PKG/.MainActivity --es section $s $extra >/dev/null
-  sleep 7
-  if [ -z "$(adb shell pidof $PKG)" ]; then echo "CRASH on $s"; fail=1; fi
-  adb exec-out screencap -p > "shots/$(printf %02d $i)_$s.png"
-  i=$((i+1))
-done
-adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime" -A15 > shots/crash_log.txt
+  adb shell am start -W -n $PKG/.MainActivity --es section "$2" $3 >/dev/null
+  sleep "$4"
+  if [ -z "$(adb shell pidof $PKG)" ]; then echo "CRASH on $1"; fail=1; fi
+  adb exec-out screencap -p > "shots/$1.png"
+}
+adb shell settings put system user_rotation 0
+shot 00_first_launch_setup SETUP "" 6
+shot 01_ride_portrait RIDE "--ez sim true --ez rec true" 35
+shot 03_offroad OFFROAD "--ez sim true --ez rec true" 25
+shot 04_rally RALLY "--ez sim true" 15
+shot 05_graphs GRAPHS "--ez sim true" 30
+shot 06_history HISTORY "--ez sim true --ei demoRides 2" 40
+shot 07_settings SETTINGS "" 5
+shot 08_customize CUSTOMIZE "" 5
+shot 09_bluetooth BLUETOOTH "" 5
+adb shell settings put system user_rotation 1
+shot 02_ride_landscape RIDE "--ez sim true --ez rec true" 35
+shot 10_offroad_landscape OFFROAD "--ez sim true" 20
+adb shell settings put system user_rotation 0
+adb logcat -d | grep -E "FATAL EXCEPTION" -A20 > shots/crash_log.txt
 if [ -s shots/crash_log.txt ]; then echo "Crash log:"; head -60 shots/crash_log.txt; fail=1; fi
 ls shots
 exit $fail

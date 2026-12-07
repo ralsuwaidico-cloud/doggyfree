@@ -10,6 +10,7 @@ import com.ralsuwaidico.doggyfree.bluetooth.HeartRateDriver
 import com.ralsuwaidico.doggyfree.core.*
 import com.ralsuwaidico.doggyfree.dashboard.Dashboard
 import com.ralsuwaidico.doggyfree.dashboard.DefaultDashboards
+import com.ralsuwaidico.doggyfree.dashboard.RideLayouts
 import com.ralsuwaidico.doggyfree.ecu.BleUartTransport
 import com.ralsuwaidico.doggyfree.ecu.EcuStatus
 import com.ralsuwaidico.doggyfree.ecu.Elm327Session
@@ -69,6 +70,9 @@ class Engine(val ctx: Context) {
     val dashboards: StateFlow<List<Dashboard>> = _dashboards.asStateFlow()
     private val _presets = MutableStateFlow(store.load("graph_presets", ListSerializer(GraphPreset.serializer())) { defaultPresets() })
     val presets: StateFlow<List<GraphPreset>> = _presets.asStateFlow()
+    private val _ride = MutableStateFlow(store.load("ride_layout", RideLayouts.serializer()) { RideLayouts() })
+    val rideLayouts: StateFlow<RideLayouts> = _ride.asStateFlow()
+    fun saveRideLayouts(l: RideLayouts) { _ride.value = l; store.save("ride_layout", RideLayouts.serializer(), l) }
     private val _limits = MutableStateFlow(store.load("limits", ListSerializer(Limits.serializer())) { defaultLimits() })
     val limits: StateFlow<List<Limits>> = _limits.asStateFlow()
 
@@ -205,7 +209,7 @@ class Engine(val ctx: Context) {
             lat += d * kotlin.math.cos(Math.toRadians(heading)) / 111_320.0
             lon += d * kotlin.math.sin(Math.toRadians(heading)) / (111_320.0 * kotlin.math.cos(Math.toRadians(lat)))
             alt += 0.2 * kotlin.math.sin(t / 20)
-            mapOf("ecu.speed" to speed, "ecu.rpm" to rpm, "ecu.tps" to tps, "ecu.load" to tps * 0.9, "ecu.coolant" to 88 + 12 * kotlin.math.sin(t / 40),
+            mapOf("ecu.speed" to speed, "ecu.rpm" to rpm, "ecu.tps" to tps, "ecu.load" to tps * 0.9, "ecu.coolant" to 92 + 14 * kotlin.math.sin(t / 40),
                 "ecu.iat" to 38.0, "ecu.battery_v" to 13.9, "ecu.fuel_level" to (80 - t / 20).coerceAtLeast(5.0), "gps.speed" to speed, "gps.lat" to lat, "gps.lon" to lon,
                 "gps.alt" to alt, "gps.heading" to heading, "gps.accuracy" to 4.0, "phone.lean" to 20 * kotlin.math.sin(t / 2), "phone.pitch" to 2.0, "phone.roll" to 20 * kotlin.math.sin(t / 2),
                 "phone.compass" to heading, "phone.thermal" to 1.0, "phone.battery" to 85.0, "phone.batt_temp" to 38.0, "ext.hr" to 95 + 10 * kotlin.math.sin(t / 9),
