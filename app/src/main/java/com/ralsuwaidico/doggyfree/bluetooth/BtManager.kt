@@ -150,6 +150,7 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
     )
 
     fun start() {
+        val adapter = adapter
         if (!Permissions.hasBluetooth(ctx) || adapter == null) return
         runCatching {
             adapter.getProfileProxy(ctx, proxyListener, BluetoothProfile.A2DP)
@@ -234,6 +235,7 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
     }
 
     fun scan(seconds: Int = 20) {
+        val adapter = adapter
         if (!Permissions.hasBluetooth(ctx) || adapter == null || !adapter.isEnabled || _scanning.value) return
         _scanning.value = true
         refreshBonded()
