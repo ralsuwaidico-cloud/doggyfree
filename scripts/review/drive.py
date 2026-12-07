@@ -47,6 +47,46 @@ def dump():
     return None
 
 
+LAST_PKGS = set()
+
+
+def in_app():
+    root = dump()
+    if root is None:
+        return False
+    return any(nd.get("package") == PKG for nd in root.iter("node"))
+
+
+def checkables():
+    root = dump()
+    out = []
+    if root is None:
+        return out
+    for nd in root.iter("node"):
+        if nd.get("checkable") == "true":
+            b = list(map(int, re.findall(r"\d+", nd.get("bounds", ""))))
+            if len(b) == 4:
+                out.append(((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, nd.get("checked") == "true"))
+    return out
+
+
+def toggle(label, want=True):
+    """Set the switch on the same row as `label` to `want`, scrolling to find it; verifies the result."""
+    for _ in range(10):
+        hits = [(x, y) for t, x, y, b in nodes() if t == label]
+        cks = checkables()
+        if hits and cks:
+            for hx, hy in reversed(hits):
+                near = [c for c in cks if abs(c[1] - hy) < 120]
+                if near:
+                    cx, cy, on = near[0]
+                    if on != want:
+                        tap(cx, cy, wait=2)
+                    log("TOGGLE", label, want); return True
+        scroll_down(0.35)
+    log("MISSING toggle", label); return False
+
+
 def nodes():
     root = dump()
     if root is None:
@@ -99,7 +139,7 @@ def tap_text(text, exact=True, scroll=6, horizontal_row_y=None):
         if p:
             tap(*p); log("TAP", text); return True
         if horizontal_row_y:
-            w, _ = size(); sh(f"input swipe {int(w*0.8)} {horizontal_row_y} {int(w*0.2)} {horizontal_row_y} 300"); time.sleep(0.8)
+            w, _ = size(); sh(f"input swipe {int(w*0.55)} {horizontal_row_y} {int(w*0.1)} {horizontal_row_y} 500"); time.sleep(0.8)
         else:
             scroll_down(0.4)
     log("MISSING", text)
@@ -112,9 +152,11 @@ def back(times=1):
 
 
 def home():
-    for _ in range(6):
+    for _ in range(8):
         if find("DOGGYFREE"):
             return
+        if not in_app():
+            sh(f"am start -n {PKG}/.MainActivity"); time.sleep(3); continue
         back()
 
 
@@ -133,6 +175,15 @@ def set_field(label, value):
     sh(f"input text {value}")
     sh("input keyevent KEYCODE_BACK")  # close keyboard
     time.sleep(0.8)
+
+
+def chip_tap(name, anchor="‹"):
+    y = chip_row_y(anchor) or 200
+    w, _ = size()
+    for _ in range(4):
+        sh(f"input swipe {int(w*0.15)} {y} {int(w*0.6)} {y} 300")
+    time.sleep(0.5)
+    return tap_text(name, scroll=6, horizontal_row_y=y)
 
 
 def chip_row_y(anchor):
@@ -173,7 +224,7 @@ def main():
     go("Sensor library"); shot("P_state_sensors_unavailable")
     # stale: give the phone one GPS fix, then wait past the 4 s staleness limit
     subprocess.run(["adb", "emu", "geo", "fix", "55.70", "24.10", "120"])
-    time.sleep(2); tap_text("Only sensors reporting now", scroll=0); time.sleep(1)
+    time.sleep(2); toggle("Only sensors reporting now", True); time.sleep(1)
     shot("P_state_gps_fresh")
     time.sleep(8); shot("P_state_gps_stale", wait=0.5)
 
@@ -181,16 +232,14 @@ def main():
 
     # ---------- 3. Warning limits: lower coolant limits so the simulated engine crosses them ----------
     go("Settings & automation"); tap_text("Warning limits", scroll=6); shot("P_warning_limits_before")
-    set_field("105", "80"); set_field("112", "88")
+    scroll_up(); set_field("105", "80"); scroll_up(); set_field("112", "88"); scroll_up()
     shot("P_warning_limits_coolant_set_80_88")
 
     # ---------- 4. Simulation on (through the app's own Device Lab switch) ----------
-    go("Device Lab")
-    for _ in range(8):
-        hits = [(x, y) for t, x, y, b in nodes() if t == "Simulation mode"]
-        if len(hits) >= 2: tap(*hits[-1]); break
-        scroll_down(0.4)
+    go("Device Lab"); toggle("Simulation mode", True); time.sleep(3)
     shot("P_devicelab_simulation_on"); scroll_up()
+    if not find("SIMULATION MODE", exact=False):
+        log("WARNING simulation banner not visible")
     shot("P_devicelab_live_rates")
 
     # ---------- 5. Ride 1 recorded while touring the 9 dashboards ----------
@@ -198,15 +247,9 @@ def main():
     tap_text("● Rec", scroll=0)
     names = ["Road", "Desert", "Off-road", "Rally", "Touring", "Engine monitoring", "Navigation", "Minimal", "My dashboard"]
     for nm in names:
-        y = chip_row_y("‹") or 200
-        tap_text(nm, scroll=4, horizontal_row_y=y); shot("P_dashboard_" + nm.replace(" ", "_").replace("-", ""), wait=3)
+        chip_tap(nm); shot("P_dashboard_" + nm.replace(" ", "_").replace("-", ""), wait=3)
     # second page of Road dashboard
-    y = chip_row_y("‹") or 200
-    scroll_up(1); w, h = size(); sh(f"input swipe {w*3//4} {h//4} {w*3//4} {h*3//4} 200")
-    for _ in range(9):
-        if find("Road"): break
-        sh(f"input swipe {int(w*0.2)} {y} {int(w*0.8)} {y} 300"); time.sleep(0.5)
-    tap_text("Road", scroll=0); sh(f"input swipe {int(w*0.85)} {h//2} {int(w*0.15)} {h//2} 300"); shot("P_dashboard_Road_page2", wait=2)
+    chip_tap("Road"); w, h = size(); sh(f"input swipe {int(w*0.85)} {h//2} {int(w*0.15)} {h//2} 300"); shot("P_dashboard_Road_page2", wait=2)
     time.sleep(20)
     tap_text("■ Stop", scroll=0); shot("P_dashboard_ride1_stopped")
 
@@ -230,8 +273,7 @@ def main():
     tap_text("Save as preset", scroll=4); scroll_down(); shot("P_graph_custom_preset_saved")
     home(); shot("P_home_with_live_warning_status")
     tap_text("RIDE", scroll=0); time.sleep(2)
-    y = chip_row_y("‹") or 200
-    tap_text("Engine monitoring", scroll=4, horizontal_row_y=y); shot("P_live_warning_on_dashboard", wait=3)
+    chip_tap("Engine monitoring"); shot("P_live_warning_on_dashboard", wait=3)
     scroll_down(); shot("P_live_warning_on_dashboard_2")
 
     # ---------- 7. Navigation screens ----------
@@ -245,10 +287,10 @@ def main():
         home(); tap_text("RIDE", scroll=0); time.sleep(2); tap_text("● Rec", scroll=0); time.sleep(secs); tap_text("■ Stop", scroll=0)
 
     # ---------- 9. Historical data ----------
-    go("Ride history"); tap_text("Show simulation rides", scroll=2); scroll_up(); shot("P_history_list")
+    go("Ride history"); toggle("Show simulation rides", True); scroll_up(); shot("P_history_list")
     scroll_down(); shot("P_history_list_2")
     scroll_up()
-    p = [(t, x, y) for t, x, y, b in nodes() if t.startswith("Ride ") and "SIMULATION" in t]
+    p = [(t, x, y) for t, x, y, b in nodes() if t.startswith("Ride ") and t != "Ride history"]
     if p: tap(p[0][1], p[0][2])
     shot("P_ride_summary", wait=2)
     scroll_down(); shot("P_ride_route_and_graph")
@@ -271,20 +313,22 @@ def main():
 
     # ---------- 10. Appearance modes ----------
     for mode, tag in [("Daylight (high contrast)", "daylight"), ("Night", "night"), ("Red night", "red_night")]:
-        go("Settings & automation"); tap_text(mode, scroll=3, horizontal_row_y=chip_row_y("Automatic") or chip_row_y("Night"))
+        go("Settings & automation"); y = chip_row_y("Keep screen on"); w, hh = size()
+        row = (chip_row_y("Automatic") or chip_row_y("Daylight (high contrast)") or chip_row_y("Night") or chip_row_y("Red night") or (y - 120 if y else 300))
+        tap_text(mode, scroll=4, horizontal_row_y=row)
         home(); tap_text("RIDE", scroll=0); time.sleep(2)
-        y = chip_row_y("‹") or 200
-        tap_text("Road", scroll=4, horizontal_row_y=y); shot(f"P_mode_{tag}_dashboard", wait=3)
+        chip_tap("Road"); shot(f"P_mode_{tag}_dashboard", wait=3)
         go("Performance"); tap_text("Coolant · load · RPM · throttle", scroll=10); scroll_up(); shot(f"P_mode_{tag}_graph", wait=3)
-    go("Settings & automation"); tap_text("Automatic", scroll=0)
+    go("Settings & automation"); row = chip_row_y("Red night") or chip_row_y("Night") or 300; w, hh = size()
+    for _ in range(4): sh(f"input swipe {int(w*0.15)} {row} {int(w*0.6)} {row} 300")
+    tap_text("Automatic", scroll=2, horizontal_row_y=row)
 
     # ---------- 11. Landscape (phone mounted horizontally) ----------
     sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); time.sleep(3)
     home(); shot("L_home", wait=2)
     tap_text("RIDE", scroll=0); time.sleep(2)
     for nm in ["Road", "Desert", "Off-road", "Rally", "Engine monitoring", "Minimal"]:
-        y = chip_row_y("‹") or 120
-        tap_text(nm, scroll=4, horizontal_row_y=y); shot("L_dashboard_" + nm.replace(" ", "_").replace("-", ""), wait=3)
+        chip_tap(nm); shot("L_dashboard_" + nm.replace(" ", "_").replace("-", ""), wait=3)
     go("Performance"); tap_text("Throttle · RPM · speed · est. power", scroll=10); scroll_up(); shot("L_graph", wait=4)
     go("Rally"); shot("L_rally"); go("Off-road"); shot("L_offroad"); go("Ride history"); shot("L_history")
     go("Bluetooth devices"); shot("L_bluetooth"); go("Device Lab"); shot("L_devicelab")
@@ -296,9 +340,8 @@ def main():
     time.sleep(2)
     tap_text("RIDE", scroll=0); time.sleep(4)
     w, h = size()
-    y = chip_row_y("‹") or 200
     for nm in ["Road", "Engine monitoring", "Rally", "Off-road"]:
-        tap_text(nm, scroll=4, horizontal_row_y=y); time.sleep(4)
+        chip_tap(nm); time.sleep(4)
     go("Performance"); tap_text("Throttle · RPM · speed · est. power", scroll=10); scroll_up(); time.sleep(8)
     go("Rally"); time.sleep(5); go("Ride history"); time.sleep(4); go("Device Lab"); time.sleep(5)
     rec.wait(timeout=120)
