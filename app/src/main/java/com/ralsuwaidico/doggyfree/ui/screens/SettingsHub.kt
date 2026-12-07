@@ -93,6 +93,7 @@ fun SettingsHub(e: Engine, back: () -> Unit, open: (Page) -> Unit) {
                 ChipRow(Appearance.entries.map { it.title }, setOf(s.appearance.title)) { t -> e.updateSettings { it.copy(appearance = Appearance.entries.first { a -> a.title == t }) } }
                 ToggleRow("Keep screen on", s.keepScreenOn) { v -> e.updateSettings { it.copy(keepScreenOn = v) } }
                 ToggleRow("Burn-in protection", s.burnInShift) { v -> e.updateSettings { it.copy(burnInShift = v) } }
+                ToggleRow("Map behind track", s.mapBackground, "OpenStreetMap via OpenFreeMap; downloads when online, viewed areas cached for offline use") { v -> e.updateSettings { it.copy(mapBackground = v) } }
                 Label("Automatic switches to the high-contrast daylight look above about 2,500 lux.", size = 11)
             }
         }
@@ -126,7 +127,7 @@ fun SettingsHub(e: Engine, back: () -> Unit, open: (Page) -> Unit) {
             Row1(Icons.Outlined.TwoWheeler, "Motorcycle garage", "${g.active.make} ${g.active.model}") { open(Page.GARAGE) }
             Divider(); Row1(Icons.Outlined.Build, "Maintenance", "Service items and records") { open(Page.MAINTENANCE) }
             Divider(); Row1(Icons.Outlined.MonitorHeart, "Diagnostics", "Fault codes (read-only), warning history, health") { open(Page.DIAGNOSTICS) }
-            Divider(); Row1(Icons.Outlined.Science, "Device Lab", "Hardware validation and simulation mode") { open(Page.LAB) }
+            Divider(); Row1(Icons.Outlined.Science, "Device diagnostics", "Every Bluetooth device, failure log, reports") { open(Page.LAB) }
         }
         Group("Data") {
             Expand(Icons.Outlined.Backup, "Data export & backup", "Backup, restore; rides export from History") {
@@ -134,7 +135,8 @@ fun SettingsHub(e: Engine, back: () -> Unit, open: (Page) -> Unit) {
                     SmallButton("Save backup", Modifier.weight(1f)) { save.launch("doggyfree-backup.json") }
                     SmallButton("Restore", Modifier.weight(1f)) { restore.launch(arrayOf("application/json", "*/*")) }
                 }
-                Label("Rides export as CSV, JSON or GPX from each ride in History.", size = 11)
+                Label("Rides export as CSV, JSON or GPX from each ride in History. Diagnostic reports export from Device diagnostics.", size = 11)
+                NumberField("Keep diagnostic events (days)", s.diagRetentionDays.toDouble(), { v -> val d = (v ?: 30.0).toInt().coerceIn(1, 365); e.updateSettings { it.copy(diagRetentionDays = d) }; e.diagLog.retentionDays = d }, Modifier.fillMaxWidth())
             }
             Divider(); Expand(Icons.Outlined.Info, "Application information", "Doggyfree ${BuildConfig.VERSION_NAME}") {
                 KV("Version", BuildConfig.VERSION_NAME)

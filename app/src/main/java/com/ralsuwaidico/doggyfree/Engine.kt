@@ -61,6 +61,9 @@ class Engine(val ctx: Context) {
     val media = MediaHub(ctx)
     val warnings = WarningEngine()
     private val hr = HeartRateDriver(ctx, reg)
+    /** Bounded passive diagnostic event log (Bluetooth/ECU failures), used by the Device Diagnostics Centre. */
+    val diagLog = com.ralsuwaidico.doggyfree.diag.DiagLog(java.io.File(ctx.filesDir, "diag/events.jsonl"))
+    val diagCenter by lazy { com.ralsuwaidico.doggyfree.diag.DiagCenter(this) }
 
     private val _settings = MutableStateFlow(store.load("settings", Settings.serializer()) { Settings() })
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -115,6 +118,8 @@ class Engine(val ctx: Context) {
             onFix(TrackPoint(loc.time, loc.latitude, loc.longitude, if (loc.hasAltitude()) loc.altitude else null, if (loc.hasSpeed()) loc.speed * 3.6 else null), loc.accuracy.toDouble())
         }
         phone.start(); bt.start(); media.start()
+        diagLog.retentionDays = _settings.value.diagRetentionDays
+        diagCenter.startPassive()
         recoverUnfinishedRides()
         scope.launch { calcLoop() }
         scope.launch { sampleLoop() }

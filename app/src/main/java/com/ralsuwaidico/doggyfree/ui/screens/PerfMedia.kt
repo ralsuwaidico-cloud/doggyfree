@@ -34,26 +34,35 @@ fun GraphsTab(e: Engine) {
     val end = (if (paused) pausedAt else tick) - offsetMs
     val start = end - windowSec * 1000L
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ChipRow(presets.map { it.name }, emptySet()) { n -> presets.firstOrNull { it.name == n }?.let { pr -> selected = pr.sensors; normalized = pr.normalized; windowSec = pr.windowSec; offsetMs = 0; paused = false } }
-        val windows = listOf("30 s" to 30, "1 min" to 60, "5 min" to 300, "15 min" to 900, "30 min" to 1800, "1 h" to 3600)
-        ChipRow(windows.map { it.first }, setOf(windows.firstOrNull { it.second == windowSec }?.first ?: "")) { l -> windowSec = windows.first { it.first == l }.second; offsetMs = 0 }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SmallButton(if (paused) "▶ Resume" else "⏸ Pause", Modifier.weight(1f)) { if (!paused) pausedAt = System.currentTimeMillis(); paused = !paused }
-            SmallButton("Live follow", Modifier.weight(1f), color = if (offsetMs == 0L && !paused) p.accent.copy(alpha = 0.4f) else null) { offsetMs = 0; paused = false }
-            SmallButton(if (normalized) "Normalised" else "Own scales", Modifier.weight(1f)) { normalized = !normalized }
+        var presetName by remember { mutableStateOf("Custom") }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Dropdown(presetName, presets.map { it.name }, Modifier.weight(1f)) { n -> presets.firstOrNull { it.name == n }?.let { pr -> presetName = pr.name; selected = pr.sensors; normalized = pr.normalized; windowSec = pr.windowSec; offsetMs = 0; paused = false } }
+            IconChip(if (paused) "▶" else "⏸") { if (!paused) pausedAt = System.currentTimeMillis(); paused = !paused }
+            IconChip("⟲", active = offsetMs == 0L && !paused) { offsetMs = 0; paused = false }
         }
+        val windows = listOf("30s" to 30, "1m" to 60, "5m" to 300, "15m" to 900, "30m" to 1800, "1h" to 3600)
+        Segmented(windows.map { it.first }, windows.firstOrNull { it.second == windowSec }?.first) { l -> windowSec = windows.first { it.first == l }.second; offsetMs = 0 }
+        Segmented(listOf("Own scales", "Normalised 0–100 %"), if (normalized) "Normalised 0–100 %" else "Own scales") { normalized = it.startsWith("Normalised") }
         val series = selected.mapIndexedNotNull { i, id ->
             val d = e.reg.def(id) ?: return@mapIndexedNotNull null
-            Series("${d.name} (${d.unit})", d.unit, SeriesColors[i % SeriesColors.size], e.reg.history(id, start - 1000).filter { it.first <= end + 1000 })
+            Series(com.ralsuwaidico.doggyfree.dashboard.ShortNames.of(id, d.name), d.unit, SeriesColors[i % SeriesColors.size], e.reg.history(id, start - 1000).filter { it.first <= end + 1000 }, d.scaleMin, d.scaleMax)
         }
-        Card(Modifier.fillMaxWidth().height(320.dp)) {
-            FlowLegendInline(series)
-            LineChart(series, start, end, Modifier.fillMaxSize(), normalized, limits = selected.firstOrNull()?.let { e.warnings.limits(it) }, cursorMs = cursor,
-                onTap = { cursor = it },
-                onZoomPan = { zoom, pan ->
-                    windowSec = (windowSec / zoom).toInt().coerceIn(10, 7200)
-                    if (pan != 0f) { if (!paused) { paused = true; pausedAt = System.currentTimeMillis() }; offsetMs = (offsetMs - (pan * windowSec * 1000).toLong()).coerceAtLeast(0) }
-                })
+        val zoomPan: (Float, Float) -> Unit = { zoom, pan ->
+            windowSec = (windowSec / zoom).toInt().coerceIn(10, 7200)
+            if (pan != 0f) { if (!paused) { paused = true; pausedAt = System.currentTimeMillis() }; offsetMs = (offsetMs - (pan * windowSec * 1000).toLong()).coerceAtLeast(0) }
+        }
+        Column(Modifier.fillMaxWidth().height((110 * series.size.coerceIn(1, 4) + 30).dp.coerceAtMost(440.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(p.card).padding(10.dp)) {
+            if (normalized) {
+                FlowLegendInline(series)
+                Text("Each line scaled 0–100 % of its own range", color = p.dim, fontSize = 10.sp)
+                LineChart(series.map { it.copy(min = null, max = null) }, start, end, Modifier.fillMaxSize(), normalized = true, cursorMs = cursor, onTap = { cursor = it }, onZoomPan = zoomPan)
+            } else {
+                val lanes = series.mapIndexed { i, sr ->
+                    val id = selected[i]; val st = e.reg.states.value[id]; val lim = e.warnings.limits(id)
+                    Lane(sr, lim, Fmt.state(st, tick), st?.reading?.value?.let { v -> lim?.let { e.warnings.zoneOf(it, v).first } } ?: com.ralsuwaidico.doggyfree.warnings.Zone.NORMAL)
+                }
+                StackedChart(lanes, start, end, Modifier.fillMaxSize(), cursorMs = cursor, onTap = { cursor = it }, onZoomPan = zoomPan)
+            }
         }
         series.forEachIndexed { i, s ->
             val id = selected[i]
@@ -81,7 +90,7 @@ fun GraphsTab(e: Engine) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SmallButton("+ Add sensor", Modifier.weight(1f)) { showPicker = !showPicker }
-            SmallButton("Save as preset", Modifier.weight(1f)) { e.savePresets(presets + GraphPreset("u" + System.currentTimeMillis(), selected.joinToString(" · ") { e.reg.def(it)?.name ?: it }, selected, normalized, windowSec)) }
+            SmallButton("Save preset", Modifier.weight(1f)) { e.savePresets(presets + GraphPreset("u" + System.currentTimeMillis(), selected.joinToString(" · ") { e.reg.def(it)?.name ?: it }, selected, normalized, windowSec)) }
         }
         if (showPicker) {
             val avail = e.reg.availableIds().toSet()
@@ -93,8 +102,10 @@ fun GraphsTab(e: Engine) {
                 if (avail.isEmpty()) Label("No sensors are reporting yet.")
             }
         }
-        Label("Refresh", bold = true)
-        ChipRow(listOf("100 ms", "250 ms", "1 s"), setOf("$refresh ms".replace("1000 ms", "1 s"))) { refresh = when (it) { "100 ms" -> 100; "1 s" -> 1000; else -> 250 } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Refresh", color = p.dim, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
+            Segmented(listOf("0.1 s", "0.25 s", "1 s"), when (refresh) { 100 -> "0.1 s"; 1000 -> "1 s"; else -> "0.25 s" }, Modifier.weight(1f)) { refresh = when (it) { "0.1 s" -> 100; "1 s" -> 1000; else -> 250 } }
+        }
         Label("Whole rides and historical playback are in History.", size = 11)
         Spacer(Modifier.height(40.dp))
     }

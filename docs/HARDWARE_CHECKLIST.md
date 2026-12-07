@@ -20,3 +20,15 @@ Do each step and note PASS or FAIL. After step 4, export the Device Lab report a
 | 14 | Rally: ±0.01 on the handlebar remote | Trip changes (only if the remote sends media or volume keys) | |
 
 Not testable in this build: iPhone notifications (companion app not built), tyre sensors, Aprilia-specific data (gear, ABS, TC, riding mode).
+
+## Device diagnostics (v0.1.17+)
+
+| # | Step | What you should see | Result |
+|---|---|---|---|
+| D1 | Settings › Device diagnostics | Every slot listed with Passed / Warning / Failed / Empty | |
+| D2 | OBD adapter › Run diagnostics, then Test connection (ignition on) | Adapter, protocol, PIDs, response timing, read-only gate: Passed | |
+| D3 | OBD adapter › Test reconnection (parked, not recording) | Reconnected in a few seconds | |
+| D4 | Rider helmet › Play test warning in helmet | You hear it in the helmet; Audio output routing: Passed | |
+| D5 | Handlebar remote: press each button | Each press appears under Button events with a latency | |
+| D6 | Unplug the OBD adapter for 30 s while the dashboard is open, plug back | Recent errors shows the drop and the reconnection | |
+| D7 | Any failure: Export › Report · text | Send the file to Claude; names, addresses, VIN and positions are removed unless you switch on "Include identifying details" | |

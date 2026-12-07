@@ -27,18 +27,20 @@ shot() { # name section extra wait
 }
 adb shell settings put system user_rotation 0
 shot 00_first_launch_setup SETUP "" 6
-shot 01_ride_portrait RIDE "--ez sim true --ez rec true" 35
+shot 01_ride_portrait RIDE "--ez sim true --ez rec true" 40
 shot 03_offroad OFFROAD "--ez sim true --ez rec true" 25
 shot 04_rally RALLY "--ez sim true" 15
 shot 05_graphs GRAPHS "--ez sim true" 30
 shot 06_history HISTORY "--ez sim true --ei demoRides 2" 40
 shot 07_settings SETTINGS "" 5
-shot 08_customize CUSTOMIZE "" 5
-shot 09_bluetooth BLUETOOTH "" 5
+shot 08_bluetooth BLUETOOTH "" 5
+shot 09_diagnostics_centre LAB "--ez sim true" 8
+shot 10_device_diagnosis DEVICE_DIAG "--ez sim true --es diagSlot sensors" 8
+shot 11_customize CUSTOMIZE "" 5
 adb shell cmd window user-rotation lock 1; sleep 2
-shot 02_ride_landscape RIDE "--ez sim true --ez rec true" 35
-shot 10_offroad_landscape OFFROAD "--ez sim true" 20
-shot 11_rally_landscape RALLY "--ez sim true" 15
+shot 02_ride_landscape RIDE "--ez sim true --ez rec true" 40
+shot 12_offroad_landscape OFFROAD "--ez sim true" 20
+shot 13_rally_landscape RALLY "--ez sim true" 15
 adb shell cmd window user-rotation lock 0
 adb logcat -d | grep -E "FATAL EXCEPTION" -A20 > shots/crash_log.txt
 if [ -s shots/crash_log.txt ]; then echo "Crash log:"; head -60 shots/crash_log.txt; fail=1; fi

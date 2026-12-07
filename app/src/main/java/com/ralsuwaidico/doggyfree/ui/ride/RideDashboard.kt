@@ -62,23 +62,22 @@ object Num {
 // ---------------------------------------------------------------- header
 
 @Composable
-fun RideHeader(e: Engine, compact: Boolean, onSettings: () -> Unit) {
+fun RideHeader(e: Engine, compact: Boolean, onDiagnostics: () -> Unit = {}, onSettings: () -> Unit) {
     val p = LocalPalette.current
     val g by e.garage.collectAsState()
     val tick = rememberTick(1000)
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("DOGGYFREE", color = p.text, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-            if (!compact) Text("${g.active.make} ${g.active.model}".uppercase(), color = p.dim, style = Type.label.copy(fontSize = 9.sp))
-        }
-        if (compact) { StatusRow(e, Modifier.weight(2f)); Text(java.text.SimpleDateFormat("HH:mm", Locale.UK).format(java.util.Date(tick)), color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-        IconButton(onClick = onSettings, modifier = Modifier.size(if (compact) 40.dp else 48.dp)) { Icon(Icons.Outlined.Settings, "Settings", tint = p.text) }
+    var details by remember { mutableStateOf(false) }
+    val time = java.text.SimpleDateFormat("HH:mm", Locale.UK).format(java.util.Date(tick))
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("DOGGYFREE", color = p.text, fontSize = if (compact) 13.sp else 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Text("  ${g.active.model.uppercase()}", color = p.dim, style = Type.label.copy(fontSize = 9.sp), maxLines = 1)
+        if (compact) StatusRow(e, Modifier.weight(1f).padding(horizontal = 16.dp).clickable { details = true }) else Spacer(Modifier.weight(1f))
+        Text(time, color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = Type.number)
+        IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.Settings, "Settings", tint = p.text, modifier = Modifier.size(20.dp)) }
     }
-    if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(5.dp)).background(p.card).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        StatusRow(e, Modifier.weight(1f))
-        Text(java.text.SimpleDateFormat("HH:mm", Locale.UK).format(java.util.Date(tick)), color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
+    if (!compact) StatusRow(e, Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp)).background(p.card).clickable { details = true }
+        .padding(horizontal = 10.dp, vertical = 5.dp))
+    if (details) ConnectionDetails(e, { details = false }) { details = false; onDiagnostics() }
 }
 
 @Composable
@@ -94,13 +93,35 @@ private fun StatusRow(e: Engine, modifier: Modifier) {
     val helmet = remember(tick, audio) { slots.any { it.category.name.startsWith("HELMET") && it.address in audio } || e.media.helmetConnected }
     val ecuOn = ecu?.phase == EcuPhase.POLLING || sim
     val ecuTrying = ecu?.phase == EcuPhase.RECONNECTING || ecu?.phase == EcuPhase.CONNECTING || ecu?.phase == EcuPhase.DISCOVERING || ecu?.phase == EcuPhase.INITIALISING
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Dot("ECU", if (ecuOn) p.normal else if (ecuTrying) p.caution else p.dim)
         Dot("GPS", if (gps || sim) p.normal else p.dim)
         Dot("HELMET", if (helmet) p.normal else p.dim)
-        Dot("REC", if (rec.rideId != null) p.critical else p.dim)
+        Dot(if (rec.rideId != null) "REC" else "REC OFF", if (rec.rideId != null) p.critical else p.dim)
         if (sim) Text("SIM", color = Color(0xFFFF4FD8), style = Type.label)
     }
+}
+
+/** Tap on the connection indicators: what each one means right now, with a path to diagnostics. */
+@Composable
+private fun ConnectionDetails(e: Engine, close: () -> Unit, diagnostics: () -> Unit) {
+    val ecu = e.ecu.value
+    val rec = e.recording.value
+    val sim = e.simulation.value
+    val acc = e.reg.value("gps.accuracy"); val sats = e.reg.value("gps.sats")
+    val outs = e.media.outputs().filter { it.isBluetooth }
+    androidx.compose.material3.AlertDialog(onDismissRequest = close,
+        confirmButton = { androidx.compose.material3.TextButton(close) { Text("Close") } },
+        dismissButton = { androidx.compose.material3.TextButton(diagnostics) { Text("Diagnostics") } },
+        title = { Text("Connections") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                KV("Motorcycle ECU", when { sim -> "Simulation"; ecu == null -> "No adapter session"; else -> ecu.phase.name.lowercase().replaceFirstChar { it.uppercase() } + if (ecu.adapter.isNotBlank()) " · ${ecu.adapter}" else "" })
+                KV("GPS", if (acc != null) "Fix ±%.0f m · %s satellites".format(acc, sats?.toInt() ?: "?") else "No fix")
+                KV("Helmet audio", outs.firstOrNull()?.let { "${it.name} (${it.type})" } ?: "Not connected")
+                KV("Recording", rec.rideId?.let { "On · ${Fmt.duration(System.currentTimeMillis() - rec.startMs)}" } ?: "Off")
+            }
+        })
 }
 
 @Composable
@@ -167,8 +188,15 @@ fun NavPanel(e: Engine, now: Long, onTap: () -> Unit, modifier: Modifier, showGa
         nav.startLat != null -> Triple("Start", nav.startLat!!, nav.startLon!!)
         else -> null
     }
-    Box(modifier.clip(RoundedCornerShape(7.dp)).background(p.mapBg).clickable(onClick = onTap)) {
-        Canvas(Modifier.fillMaxSize()) {
+    val settings by e.settings.collectAsState()
+    var mapFailed by remember { mutableStateOf(false) }
+    val useMap = settings.mapBackground && !mapFailed && fix != null
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(p.mapBg).clickable(onClick = onTap)) {
+        if (useMap) MapLayer(MapContent(track, nav.route?.track?.map { it.lat to it.lon } ?: emptyList(), wps.map { it.lat to it.lon },
+            fix?.let { it.lat to it.lon }, nav.startLat?.let { it to nav.startLon!! }), Modifier.fillMaxSize()) { mapFailed = true }
+        // transparent overlay so a tap anywhere expands the panel even over the map
+        if (useMap) Box(Modifier.fillMaxSize().clickable(onClick = onTap))
+        if (!useMap) Canvas(Modifier.fillMaxSize()) {
             val step = 28.dp.toPx()
             var x = 0f; while (x < size.width) { drawLine(p.line.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), 1f); x += step }
             var y = 0f; while (y < size.height) { drawLine(p.line.copy(alpha = 0.5f), Offset(0f, y), Offset(size.width, y), 1f); y += step }
@@ -224,7 +252,8 @@ fun NavPanel(e: Engine, now: Long, onTap: () -> Unit, modifier: Modifier, showGa
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("TRACK PREVIEW · NOT A MAP", color = p.dim.copy(alpha = 0.8f), style = Type.label.copy(fontSize = 7.sp), modifier = Modifier.weight(1f))
+                Text(if (useMap) "" else if (mapFailed) "TRACK PREVIEW · MAP UNAVAILABLE" else "TRACK PREVIEW · NOT A MAP", color = p.dim.copy(alpha = 0.8f),
+                    style = Type.label.copy(fontSize = 7.sp), modifier = Modifier.weight(1f))
                 if (showGaia) NavApps.gaia(ctx)?.let { g -> Chip("GAIA ↗", Modifier.clickable { NavApps.open(ctx, g, true) }) }
             }
         }
@@ -255,10 +284,6 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((preset?.name ?: "No graph").uppercase(), color = p.dim, style = Type.label.copy(fontSize = 9.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
-            if (compact && primary != null) {
-                Text(Num.format(primary, now) + " " + primary.def.unit, color = if (zone == Zone.NORMAL) SeriesColors[0] else p.zone(zone), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(6.dp))
-            }
             Text("⇄", color = p.dim, fontSize = 13.sp, modifier = Modifier.clickable {
                 if (presets.isNotEmpty()) {
                     val i = presets.indexOfFirst { it.id == layout.presetId }
@@ -269,46 +294,18 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
                 }
             }.padding(horizontal = 4.dp))
         }
-        if (primary != null && !compact) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(Num.format(primary, now), color = if (zone == Zone.NORMAL) SeriesColors[0] else p.zone(zone), style = Type.number.copy(fontSize = 26.sp))
-                Text(" " + primary.def.unit, color = p.dim, style = Type.unit, modifier = Modifier.padding(bottom = 4.dp))
-                Spacer(Modifier.width(6.dp))
-                Num.tag(primary.effectiveQuality(now))?.let { Text(it, color = p.quality(primary.effectiveQuality(now)), style = Type.label.copy(fontSize = 8.sp), modifier = Modifier.padding(bottom = 6.dp)) }
-            }
-            Text(primary.def.name, color = p.dim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        val series = ids.mapIndexedNotNull { i, id ->
+        val lanes = ids.take(4).mapIndexedNotNull { i, id ->
             val d = e.reg.def(id) ?: return@mapIndexedNotNull null
-            Series(ShortNames.of(id, d.name), d.unit, SeriesColors[i % SeriesColors.size], e.reg.history(id, start), if (i == 0) d.scaleMin else null, if (i == 0) d.scaleMax else null)
+            val st = e.reg.states.value[id]
+            val lim = e.warnings.limits(id)
+            val z = st?.reading?.value?.let { v -> lim?.let { e.warnings.zoneOf(it, v).first } } ?: Zone.NORMAL
+            Lane(Series(ShortNames.of(id, d.name), d.unit, SeriesColors[i % SeriesColors.size], e.reg.history(id, start), d.scaleMin, d.scaleMax), lim, Num.format(st, now), z)
         }
-        LineChart(series, start, now, Modifier.weight(1f).padding(top = 4.dp), normalized = false, limits = ids.firstOrNull()?.let { e.warnings.limits(it) }, compact = true)
-        // legend
-        if (compact) Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            series.forEach { sr -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(sr.color)); Text(" " + sr.label, color = p.dim, fontSize = 9.sp, maxLines = 1) } }
-        } else FlowLegend(series.map { it.label to it.color })
+        if (lanes.isEmpty()) Text("No graph selected", color = p.dim, fontSize = 12.sp)
+        StackedChart(lanes, start, now, Modifier.weight(1f).padding(top = 4.dp), showTime = !compact)
         val shown = ((now - start) / 1000).toInt()
         if (!compact) Text("LIVE · ${if (shown >= 60) "${shown / 60} MIN" else "$shown S"}" + if (shown < layout.windowSec) " OF ${layout.windowSec / 60} MIN" else "",
-            Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(4.dp)).background(p.cardHi).padding(vertical = 3.dp),
-            color = p.dim, style = Type.label.copy(fontSize = 9.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-@Composable
-fun FlowLegend(items: List<Pair<String, Color>>) {
-    val p = LocalPalette.current
-    Column(Modifier.padding(top = 4.dp)) {
-        items.chunked(2).forEach { row ->
-            Row {
-                row.forEach { (n, c) ->
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(c))
-                        Text(" $n", color = p.dim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
+            Modifier.fillMaxWidth().padding(top = 4.dp), color = p.dim, style = Type.label.copy(fontSize = 9.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -359,7 +356,7 @@ fun Tile(e: Engine, id: String, style: TileStyle, now: Long, modifier: Modifier)
                 val chars = (value.length + unitChars * 0.55f).coerceAtLeast(2f)
                 val byWidth = with(density) { (maxWidth.toPx() / (chars * 0.62f)).toSp() }
                 val byHeight = with(density) { (maxHeight.toPx() * 0.82f).toSp() }
-                val size = minOf(byWidth.value, byHeight.value, 34f).sp
+                val size = minOf(byWidth.value, byHeight.value, 30f).sp
                 Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.Bottom) {
                     Text(value, color = valueColor, style = Type.number.copy(fontSize = size), maxLines = 1, softWrap = false)
                     if (short && def != null) Text(" " + def.unit, color = p.dim, style = Type.unit.copy(fontSize = 10.sp), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
@@ -392,16 +389,17 @@ fun WarningStrip(e: Engine) {
     val sorted = active.sortedByDescending { it.zone.ordinal }
     val top = sorted.firstOrNull()
     val tick = rememberTick(1000)
-    val bg = when (top?.zone) { Zone.CRITICAL -> p.critical.copy(alpha = 0.28f); Zone.CAUTION -> p.caution.copy(alpha = 0.22f); else -> p.normal.copy(alpha = 0.10f) }
+    if (top == null && shutdown == null) return
+    val bg = when (top?.zone) { Zone.CRITICAL -> p.critical.copy(alpha = 0.30f); Zone.CAUTION -> p.caution.copy(alpha = 0.22f); else -> p.cardHi }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(bg).clickable { if (shutdown != null) e.cancelShutdown() else open = !open }.padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(top?.let { p.zone(it.zone) } ?: p.normal))
+            Text(if (top?.zone == Zone.CRITICAL) "⛔" else if (top != null) "⚠" else "⏻", color = top?.let { p.zone(it.zone) } ?: p.text, fontSize = 14.sp)
             val msg = when {
                 shutdown != null -> "Ignition off — saving in ${((shutdown!! - tick) / 1000).coerceAtLeast(0)} s (tap to keep running)"
                 top == null -> "No active alerts"
                 else -> "${if (top.zone == Zone.CRITICAL) "CRITICAL" else "CAUTION"} · ${e.reg.def(top.sensorId)?.name ?: top.sensorId} ${top.reason}"
             }
-            Text("  $msg", Modifier.weight(1f), color = if (top == null && shutdown == null) p.normal else p.text, fontSize = 12.sp,
+            Text("  $msg", Modifier.weight(1f), color = p.text, fontSize = if (top?.zone == Zone.CRITICAL) 14.sp else 12.sp,
                 fontWeight = if (top != null) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sorted.size > 1) Text("+${sorted.size - 1}", color = p.text, style = Type.label)
         }

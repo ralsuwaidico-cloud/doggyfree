@@ -46,3 +46,7 @@ Nothing in this build has been verified on the physical S24 or the motorcycle ye
 | Navigation | GPX write/parse round trip, route files without tracks | I, T |
 | Bluetooth | Capability detection, auto-connect priority ordering | I, T |
 | Gaia GPS | Launch full screen or split screen from Off-road and Road; telemetry/warnings/recording continue in the background service | I, HW? |
+
+| Diagnostics | Passive failure log (bounded, retention setting), per-device checks, safe tests, redacted text/JSON reports | I, T (log, checks with simulated devices, redaction, JSON), E (screens), HW? |
+| Graphs | Per-sensor lanes with own scales; limits drawn only on their own sensor | I, T (scale), E |
+| Map | OpenFreeMap (OpenStreetMap) map behind track, cached for offline; track preview fallback | I, E pending network in CI, HW? |

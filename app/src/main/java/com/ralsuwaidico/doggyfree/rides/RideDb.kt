@@ -111,6 +111,13 @@ class RideDb(ctx: Context) : SQLiteOpenHelper(ctx, "doggyfree.db", null, 1) {
         buildList { while (c.moveToNext()) add(c.getLong(0) to c.getDouble(1)) }
     }
 
+    fun maxOf(id: Long, sensor: String): Double? = readableDatabase.rawQuery("SELECT MAX(value) FROM samples WHERE ride_id=? AND sensor=?", arrayOf(id.toString(), sensor)).use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) c.getDouble(0) else null
+    }
+
+    /** Down-sampled track for list thumbnails. */
+    fun trackPreview(id: Long, maxPoints: Int = 80): List<TrackPoint> { val t = track(id); val step = (t.size / maxPoints).coerceAtLeast(1); return t.filterIndexed { i, _ -> i % step == 0 } }
+
     fun sensorsInRide(id: Long): List<SensorSummary> = readableDatabase.rawQuery("SELECT sensor,MIN(value),MAX(value),AVG(value),COUNT(*) FROM samples WHERE ride_id=? GROUP BY sensor", arrayOf(id.toString())).use { c ->
         buildList { while (c.moveToNext()) add(SensorSummary(c.getString(0), c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getInt(4))) }
     }

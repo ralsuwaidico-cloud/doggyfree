@@ -130,7 +130,7 @@ private fun dueText(i: ServiceItem, odo: Double?, hours: Double): Pair<String, B
 }
 
 @Composable
-fun BluetoothScreen(e: Engine, back: () -> Unit) {
+fun BluetoothScreen(e: Engine, back: () -> Unit, openDiag: (String) -> Unit) {
     val ctx = LocalContext.current
     val slots by e.bt.slots.collectAsState()
     val found by e.bt.found.collectAsState()
@@ -145,7 +145,7 @@ fun BluetoothScreen(e: Engine, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val p = LocalPalette.current
     val tick = rememberTick(1000)
-    Screen("Bluetooth & devices", back) {
+    Screen("Bluetooth & devices", back, actions = { androidx.compose.material3.TextButton({ openDiag("") }) { androidx.compose.material3.Text("Diagnostics") } }) {
         if (!e.bt.isEnabled) Card(Modifier.fillMaxWidth(), highlight = p.caution) { Body("Bluetooth is off or permission is missing.") }
         slots.sortedBy { it.priority }.forEach { s ->
             val connected = s.address != null && (s.address in audio || (s.category == DeviceCategory.OBD && ecu?.phase?.name == "POLLING"))
@@ -160,7 +160,10 @@ fun BluetoothScreen(e: Engine, back: () -> Unit) {
                     androidx.compose.material3.Text(if (connected) "Connected" else if (s.address != null) "Not connected" else "Empty",
                         color = if (connected) p.normal else p.dim, fontSize = 11.sp)
                 }
-                if (expanded == s.id) SlotDetails(e, s, connected, tick, { assigning = s.id }, { inspecting = true; scope.launch { report = e.bt.inspectGatt(it); inspecting = false } })
+                if (expanded == s.id) {
+                    SlotDetails(e, s, connected, tick, { assigning = s.id }, { inspecting = true; scope.launch { report = e.bt.inspectGatt(it); inspecting = false } })
+                    SmallButton("Diagnose device", Modifier.fillMaxWidth().padding(top = 6.dp), color = p.accent.copy(alpha = 0.25f)) { openDiag(s.id) }
+                }
             }
         }
         SmallButton("+ Add device slot", Modifier.fillMaxWidth()) { e.bt.addSlot("Device ${slots.size + 1}") }

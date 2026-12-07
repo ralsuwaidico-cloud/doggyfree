@@ -25,6 +25,10 @@ data class Settings(
     val emergencyContactPhone: String = "",
     val inactivityMinutes: Int = 0,
     val setupDone: Boolean = false,
+    /** Show an OpenStreetMap-based map behind the track (needs internet once per area; cached for offline use). */
+    val mapBackground: Boolean = true,
+    /** Days of Bluetooth/diagnostic events to keep. */
+    val diagRetentionDays: Int = 30,
 )
 
 /** Vehicle profile. Specs marked as published are from Aprilia's public spec sheet and editable; nothing here is a verified safety limit. */

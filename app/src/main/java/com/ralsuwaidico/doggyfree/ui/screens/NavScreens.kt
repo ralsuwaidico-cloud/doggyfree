@@ -251,8 +251,11 @@ fun RallyTab(e: Engine, landscape: Boolean, setKeys: (((Int) -> Boolean)?) -> Un
                 Text("${trip.rallyCorrections} corrections", color = p.dim, fontSize = 10.sp)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                val size = minOf(maxHeight.value * 0.75f, maxWidth.value / 4.2f, 96f)
-                Text("%.2f".format(trip.rally), color = p.text, style = Type.number.copy(fontSize = size.sp), maxLines = 1)
+                val size = minOf(maxHeight.value * 0.75f, maxWidth.value / 5f, 88f)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("%.2f".format(trip.rally), color = p.text, style = Type.number.copy(fontSize = size.sp), maxLines = 1)
+                    Text(" km", color = p.dim, style = Type.unit.copy(fontSize = 14.sp), modifier = Modifier.padding(bottom = (size * 0.18f).dp))
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Action("−1", Modifier.weight(1f)) { e.adjustRally(-1.0) }
@@ -267,22 +270,30 @@ fun RallyTab(e: Engine, landscape: Boolean, setKeys: (((Int) -> Boolean)?) -> Un
     }
 
     @Composable fun tiles(mod: Modifier) {
-        Row(mod, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("gps.speed", "nav.wp_dist", "nav.wp_bearing", "ecu.coolant").forEach { Tile(e, it, TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight()) }
+        Column(mod, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                TripTile("TRIP A", trip.a, Modifier.weight(1f).fillMaxHeight()) { e.resetTrip('a') }
+                TripTile("TRIP B", trip.b, Modifier.weight(1f).fillMaxHeight()) { e.resetTrip('b') }
+                Tile(e, "nav.wp_dist", TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight())
+                Tile(e, "nav.wp_bearing", TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight())
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("gps.speed", "ecu.coolant", "ecu.fuel_level", "ecu.rpm").forEach { Tile(e, it, TileStyle.VALUE, now, Modifier.weight(1f).fillMaxHeight()) }
+            }
         }
     }
 
     if (!landscape) Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         capPanel(Modifier.fillMaxWidth().weight(1f))
-        tripPanel(Modifier.fillMaxWidth().weight(1f))
-        tiles(Modifier.fillMaxWidth().height(76.dp))
+        tripPanel(Modifier.fillMaxWidth().weight(0.8f))
+        tiles(Modifier.fillMaxWidth().height(150.dp))
         nav.route?.let { r -> Text("Route ${r.name}: ${(100.0 * nav.routeIndex / r.track.size.coerceAtLeast(1)).toInt()} %", color = p.dim, fontSize = 11.sp) }
         WarningStrip(e)
     } else Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         capPanel(Modifier.weight(1f).fillMaxHeight())
         Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            tripPanel(Modifier.fillMaxWidth().weight(1f))
-            tiles(Modifier.fillMaxWidth().weight(0.55f))
+            tripPanel(Modifier.fillMaxWidth().weight(0.9f))
+            tiles(Modifier.fillMaxWidth().weight(1f))
             WarningStrip(e)
         }
     }

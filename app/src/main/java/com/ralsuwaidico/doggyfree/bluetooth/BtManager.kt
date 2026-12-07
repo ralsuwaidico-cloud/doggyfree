@@ -153,6 +153,21 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
     val audioConnected: StateFlow<Set<String>> = _audioConnected.asStateFlow()
     private val connectedSince = HashMap<String, Long>()
 
+    /** Passive diagnostic hook: (slotId, kind, message, androidCode). */
+    var diagListener: ((String, com.ralsuwaidico.doggyfree.diag.DiagKind, String, Int?) -> Unit)? = null
+    private fun diag(address: String, kind: com.ralsuwaidico.doggyfree.diag.DiagKind, msg: String, code: Int? = null) {
+        val slot = _slots.value.firstOrNull { it.address == address } ?: return
+        diagListener?.invoke(slot.id, kind, msg, code)
+    }
+    /** Addresses the user disconnected on purpose (so the drop is not logged as unexpected). */
+    val intentionalDisconnects = mutableSetOf<String>()
+
+    fun bondState(address: String): Boolean? = runCatching { device(address)?.bondState?.let { it == BluetoothDevice.BOND_BONDED } }.getOrNull()
+    fun typeOf(address: String): String? = runCatching { when (device(address)?.type) { BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"; BluetoothDevice.DEVICE_TYPE_LE -> "LE"; BluetoothDevice.DEVICE_TYPE_DUAL -> "Dual (Classic + LE)"; else -> null } }.getOrNull()
+    fun profilesOf(address: String): List<String> = runCatching { device(address)?.uuids?.map { BtNames.name(it.uuid) } }.getOrNull().orEmpty().ifEmpty { _found.value[address]?.profiles.orEmpty() }
+    fun aclConnected(address: String): Boolean = connectedSince.containsKey(address)
+    fun rssiOf(address: String): Int? = _found.value[address]?.rssi
+
     private var a2dp: BluetoothA2dp? = null
     private var hfp: BluetoothHeadset? = null
 
@@ -213,7 +228,12 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {}
                 BluetoothDevice.ACTION_ACL_CONNECTED -> if (dev != null) onAcl(dev, true)
                 BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (dev != null) onAcl(dev, false)
-                BluetoothDevice.ACTION_BOND_STATE_CHANGED, BluetoothDevice.ACTION_UUID -> if (dev != null) upsert(dev, classic = true, ble = false, rssi = null)
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (dev != null) {
+                    val now = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1); val prev = i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1)
+                    if (prev == BluetoothDevice.BOND_BONDING && now == BluetoothDevice.BOND_NONE) diag(dev.address, com.ralsuwaidico.doggyfree.diag.DiagKind.BOND_FAIL, "Pairing did not complete")
+                    upsert(dev, classic = true, ble = false, rssi = null)
+                }
+                BluetoothDevice.ACTION_UUID -> if (dev != null) upsert(dev, classic = true, ble = false, rssi = null)
             }
         }
     }
@@ -223,6 +243,12 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
         if (up) connectedSince[dev.address] = System.currentTimeMillis() else connectedSince.remove(dev.address)
         if (slot != null) {
             logEvent(slot.id, dev.address, if (up) "connected" else "disconnected")
+            val k = when {
+                up -> com.ralsuwaidico.doggyfree.diag.DiagKind.CONNECTED
+                intentionalDisconnects.remove(dev.address) -> com.ralsuwaidico.doggyfree.diag.DiagKind.DISCONNECTED
+                else -> com.ralsuwaidico.doggyfree.diag.DiagKind.UNEXPECTED_DISCONNECT
+            }
+            diagListener?.invoke(slot.id, k, if (up) "Bluetooth link up" else "Bluetooth link down", null)
             if (up) updateSlot(slot.id) { it.copy(lastConnectedMs = System.currentTimeMillis(), connections = it.connections + 1) }
         }
         scope.launch { delay(1500); refreshAudio() }
@@ -258,6 +284,7 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
 
     fun scan(seconds: Int = 20) {
         val adapter = adapter
+        if (!Permissions.hasBluetooth(ctx)) diagListener?.invoke("system", com.ralsuwaidico.doggyfree.diag.DiagKind.PERMISSION, "Scan blocked: Nearby devices permission missing", null)
         if (!Permissions.hasBluetooth(ctx) || adapter == null || !adapter.isEnabled || _scanning.value) return
         _scanning.value = true
         refreshBonded()
@@ -318,7 +345,10 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
         val cb = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) g.discoverServices()
-                else if (newState == BluetoothProfile.STATE_DISCONNECTED && !done.isCompleted) done.complete(null)
+                else if (newState == BluetoothProfile.STATE_DISCONNECTED && !done.isCompleted) {
+                    if (status != 0) diag(address, com.ralsuwaidico.doggyfree.diag.DiagKind.CONNECT_FAIL, "GATT connection failed", status)
+                    done.complete(null)
+                }
             }
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { done.complete(g) }
             override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
@@ -331,7 +361,7 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
         }
         val g = dev.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
         val gatt = withTimeoutOrNull(12_000) { done.await() }
-        if (gatt == null) { runCatching { g.close() }; return GattReport(address, false, "No BLE connection (device may be Classic-only, out of range, or already connected to another phone)") }
+        if (gatt == null) { diag(address, com.ralsuwaidico.doggyfree.diag.DiagKind.TIMEOUT, "No GATT connection within 12 s"); runCatching { g.close() }; return GattReport(address, false, "No BLE connection (device may be Classic-only, out of range, or already connected to another phone)") }
         val services = gatt.services.map { s ->
             BtNames.name(s.uuid) to s.characteristics.map { ch ->
                 val props = buildList {

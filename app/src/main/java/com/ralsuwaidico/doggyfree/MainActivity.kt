@@ -47,7 +47,7 @@ enum class Page(val title: String) {
     SETTINGS("Settings"), CUSTOMIZE("Dashboard customization"), PROFILES("Dashboard profiles"), PROFILE_EDITOR("Profile editor"),
     SENSORS("Sensors"), BLUETOOTH("Bluetooth & devices"), NAVPREFS("Navigation"), GRAPHPREFS("Graph preferences"), WARNINGS("Warning & critical limits"),
     MEDIA("Audio & music"), COMMS("Helmet & phone"), GARAGE("Motorcycle garage"), DIAGNOSTICS("Diagnostics"), MAINTENANCE("Maintenance"),
-    LAB("Device Lab"), RIDE_DETAIL("Ride"), SETUP("Setup"),
+    LAB("Device diagnostics"), ENGINE_LAB("Engine & sensor lab"), DEVICE_DIAG("Device"), RIDE_DETAIL("Ride"), SETUP("Setup"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -86,8 +86,11 @@ class MainActivity : ComponentActivity() {
         engine.bt.refreshAudio()
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        if (keyHandler?.invoke(keyCode) == true) true else super.onKeyDown(keyCode, event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // Buttons from external devices (handlebar remotes) are logged for the remote's diagnostics, with handling latency.
+        if (event.device?.isExternal == true) engine.diagCenter.logKey(keyCode, android.os.SystemClock.uptimeMillis() - event.eventTime)
+        return if (keyHandler?.invoke(keyCode) == true) true else super.onKeyDown(keyCode, event)
+    }
 
     @Composable
     private fun App(e: Engine) {
@@ -95,6 +98,7 @@ class MainActivity : ComponentActivity() {
         var tab by remember { mutableStateOf(startTab ?: Tab.RIDE) }
         val pages = remember { mutableStateListOf<Page>().apply { if (!settings.setupDone) add(Page.SETUP) else startPage?.let { add(it) } } }
         var rideId by remember { mutableLongStateOf(0L) }
+        var diagSlot by remember { mutableStateOf(intent.getStringExtra("diagSlot") ?: "obd") }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { e.onPermissionsGranted() }
         LaunchedEffect(Unit) { val m = Permissions.missing(this@MainActivity); if (m.isNotEmpty()) launcher.launch(m.toTypedArray()) }
 
@@ -131,7 +135,7 @@ class MainActivity : ComponentActivity() {
                         Page.PROFILES -> DashboardScreen(e, null, back, { })
                         Page.PROFILE_EDITOR -> EditorScreen(e, back)
                         Page.SENSORS -> SensorLibraryScreen(e, back) { open(Page.WARNINGS) }
-                        Page.BLUETOOTH -> BluetoothScreen(e, back)
+                        Page.BLUETOOTH -> BluetoothScreen(e, back) { if (it.isBlank()) open(Page.LAB) else { diagSlot = it; open(Page.DEVICE_DIAG) } }
                         Page.NAVPREFS -> NavPrefsScreen(e, back)
                         Page.GRAPHPREFS -> GraphPrefsScreen(e, back)
                         Page.WARNINGS -> WarningLimitsScreen(e, back)
@@ -140,14 +144,16 @@ class MainActivity : ComponentActivity() {
                         Page.GARAGE -> GarageScreen(e, back, diagnostics = false) { open(Page.MAINTENANCE) }
                         Page.DIAGNOSTICS -> GarageScreen(e, back, diagnostics = true) { open(Page.MAINTENANCE) }
                         Page.MAINTENANCE -> MaintenanceScreen(e, back)
-                        Page.LAB -> DeviceLabScreen(e, back) { open(Page.BLUETOOTH) }
+                        Page.LAB -> DiagCentreScreen(e, back, { diagSlot = it; open(Page.DEVICE_DIAG) }) { open(Page.ENGINE_LAB) }
+                        Page.ENGINE_LAB -> DeviceLabScreen(e, back) { open(Page.BLUETOOTH) }
+                        Page.DEVICE_DIAG -> DeviceDiagScreen(e, diagSlot, back)
                         Page.RIDE_DETAIL -> RideDetailScreen(e, rideId, back)
                         Page.SETUP -> SetupScreen(e, this@MainActivity) { e.updateSettings { it.copy(setupDone = true) }; pages.clear(); tab = Tab.RIDE }
                     }
                 } else Column(Modifier.fillMaxSize()) {
                     val sim by e.simulation.collectAsState()
                     if (sim) SimBanner()
-                    RideHeader(e, compact = landscape) { open(Page.SETTINGS) }
+                    RideHeader(e, compact = landscape, onDiagnostics = { open(Page.LAB) }) { open(Page.SETTINGS) }
                     Spacer(Modifier.height(if (landscape) 2.dp else 6.dp))
                     Box(Modifier.weight(1f)) {
                         when (tab) {

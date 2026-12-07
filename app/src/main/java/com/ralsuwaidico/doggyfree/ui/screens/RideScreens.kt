@@ -45,22 +45,40 @@ fun HistoryTab(e: Engine, open: (Long) -> Unit) {
         rides.forEach { r ->
             val month = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.UK).format(java.util.Date(r.startMs))
             if (month != lastMonth) { Title(month); lastMonth = month }
-            Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(if (r.id in compare) p.cardHi else p.card)
-                .clickable { open(r.id) }.padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            val thumb = remember(r.id) { e.db.trackPreview(r.id) }
+            val maxCoolant = remember(r.id) { e.db.maxOf(r.id, "ecu.coolant") }
+            Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(if (r.id in compare) p.cardHi else p.card)
+                .clickable { open(r.id) }.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.size(56.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(p.mapBg)) {
+                    if (thumb.size > 1) RouteView(thumb, Modifier.fillMaxSize().padding(4.dp))
+                }
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Text(r.name, color = p.text, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
-                        if (r.simulated) androidx.compose.material3.Text("  SIM", color = androidx.compose.ui.graphics.Color(0xFFFF4FD8), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        if (r.offroad) androidx.compose.material3.Text("  OFF-ROAD", color = p.dim, fontSize = 10.sp)
+                        androidx.compose.material3.Text(if (r.offroad) "Off-road ride" else "Road ride", color = p.text, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                        if (r.simulated) androidx.compose.material3.Text("  SIMULATION", color = androidx.compose.ui.graphics.Color(0xFFFF4FD8), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        androidx.compose.material3.Text(java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.UK).format(java.util.Date(r.startMs)), color = p.dim, fontSize = 11.sp)
                     }
-                    androidx.compose.material3.Text("%.1f km · %s · max %.0f km/h%s".format(r.distanceM / 1000, Fmt.duration(r.movingMs), r.maxSpeed,
-                        if (r.warnings > 0) " · ${r.warnings} warnings" else ""), color = p.dim, fontSize = 12.sp, maxLines = 1)
+                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Stat("%.1f".format(r.distanceM / 1000), "km"); Stat(Fmt.duration(r.movingMs), ""); Stat("%.0f".format(r.avgSpeed), "avg km/h"); Stat("%.0f".format(r.maxSpeed), "max")
+                    }
+                    val extra = listOfNotNull(maxCoolant?.let { "coolant max %.0f °C".format(it) }, if (r.warnings > 0) "⚠ ${r.warnings} warnings" else null).joinToString(" · ")
+                    if (extra.isNotBlank()) androidx.compose.material3.Text(extra, color = if (r.warnings > 0) p.caution else p.dim, fontSize = 11.sp, maxLines = 1)
                 }
                 androidx.compose.material3.Checkbox(r.id in compare, { compare = if (r.id in compare) compare - r.id else compare + r.id })
             }
         }
         if (rides.isEmpty()) Label("No rides yet. Recording starts automatically above ${e.settings.value.autoRecordSpeedKmh.toInt()} km/h, or press ● Rec on the dashboard.")
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun Stat(v: String, unit: String) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.Bottom) {
+        androidx.compose.material3.Text(v, color = p.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, style = Type.number)
+        if (unit.isNotBlank()) androidx.compose.material3.Text(" $unit", color = p.dim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 2.dp))
     }
 }
 
@@ -82,6 +100,9 @@ private fun Stats(rides: List<Ride>) {
     Card(Modifier.fillMaxWidth()) {
         Row { listOf("This week" to w, "This month" to m, "This year" to y).forEach { (n, v) -> Column(Modifier.weight(1f)) { Label(n); Body("%.0f km".format(v.first), bold = true); Label(Fmt.duration(v.second)) } } }
         Label("All time: ${all.size} rides · %.0f km · ${Fmt.duration(all.sumOf { it.movingMs })} moving · %.0f km off-road".format(all.sumOf { it.distanceM } / 1000, all.filter { it.offroad }.sumOf { it.distanceM } / 1000))
+        Label("Totals count real rides only. Simulation rides are never added to them.", size = 11)
+        val sim = rides.filter { it.simulated }
+        if (sim.isNotEmpty()) Label("Simulation (listed, not counted): ${sim.size} rides · %.1f km".format(sim.sumOf { it.distanceM } / 1000), size = 11, color = androidx.compose.ui.graphics.Color(0xFFFF4FD8))
     }
     cal.timeInMillis
 }
@@ -138,10 +159,14 @@ fun RideDetailScreen(e: Engine, id: Long, back: () -> Unit) {
             SmallButton(if (playing) "⏸ Pause playback" else "▶ Play route", Modifier.weight(1f)) { if (cursor == null || cursor!! >= end) cursor = ride.startMs; playing = !playing }
             SmallButton("Whole ride", Modifier.weight(1f)) { winStart = ride.startMs; winEnd = end }
         }
-        Card(Modifier.fillMaxWidth().height(260.dp)) {
-            val series = chosen.mapIndexed { i, s -> Series(e.reg.def(s)?.name ?: s, e.reg.def(s)?.unit ?: "", SeriesColors[i % SeriesColors.size], remember(s) { e.db.series(id, s) }) }
-            LineChart(series, winStart, winEnd, Modifier.fillMaxSize(), normalized = series.size > 2, limits = chosen.firstOrNull()?.let { e.warnings.limits(it) },
-                markers = events.filter { it.type == "warning" }.map { it.t }, cursorMs = cursor, onTap = { cursor = it },
+        Card(Modifier.fillMaxWidth().height((100 * chosen.size.coerceIn(1, 4) + 20).dp)) {
+            val lanes = chosen.mapIndexed { i, sn ->
+                val d = e.reg.def(sn)
+                val pts = remember(sn) { e.db.series(id, sn) }
+                Lane(Series(com.ralsuwaidico.doggyfree.dashboard.ShortNames.of(sn, d?.name ?: sn), d?.unit ?: "", SeriesColors[i % SeriesColors.size], pts, d?.scaleMin, d?.scaleMax),
+                    e.warnings.limits(sn), cursor?.let { c -> pts.minByOrNull { kotlin.math.abs(it.first - c) }?.second?.let { "%.1f".format(it) } } ?: "max %.1f".format(pts.maxOfOrNull { it.second } ?: 0.0))
+            }
+            StackedChart(lanes, winStart, winEnd, Modifier.fillMaxSize(), cursorMs = cursor, markers = events.filter { it.type == "warning" }.map { it.t }, onTap = { cursor = it },
                 onZoomPan = { z, pan -> val span = ((winEnd - winStart) / z).toLong().coerceAtLeast(10_000); val mid = (winStart + winEnd) / 2 + (pan * (winEnd - winStart)).toLong()
                     winStart = (mid - span / 2).coerceAtLeast(ride.startMs); winEnd = (winStart + span).coerceAtMost(end) })
         }

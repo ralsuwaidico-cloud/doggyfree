@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,9 +78,11 @@ fun QualityBadge(q: Quality, compact: Boolean = false) {
 
 @Composable
 fun ToggleRow(title: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Body(title); sub?.let { Label(it) } }
-        Switch(checked = checked, onCheckedChange = onChange)
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Body(title); sub?.let { Label(it, size = 12) } }
+        Switch(checked = checked, onCheckedChange = onChange, colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = Color.White, checkedTrackColor = p.normal, uncheckedThumbColor = Color.White, uncheckedTrackColor = p.cardHi, uncheckedBorderColor = p.cardHi))
     }
 }
 
@@ -107,4 +111,51 @@ object Fmt {
     fun duration(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
     fun date(ms: Long): String = java.text.SimpleDateFormat("EEE d MMM yyyy, HH:mm", java.util.Locale.UK).format(java.util.Date(ms))
     fun time(ms: Long): String = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK).format(java.util.Date(ms))
+}
+
+/** iOS-style segmented control: compact, one selection. */
+@Composable
+fun Segmented(options: List<String>, selected: String?, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(9.dp)).background(p.cardHi).padding(2.dp)) {
+        options.forEach { o ->
+            val sel = o == selected
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(if (sel) p.card else Color.Transparent).clickable { onSelect(o) },
+                contentAlignment = Alignment.Center) {
+                Text(o, color = if (sel) p.text else p.dim, fontSize = 12.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Compact dropdown selector. */
+@Composable
+fun Dropdown(current: String, options: List<String>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier) {
+        Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp)).background(p.cardHi).clickable { open = true }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(current, color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            Text("▾", color = p.dim, fontSize = 13.sp)
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            options.forEach { o -> androidx.compose.material3.DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onSelect(o) }) }
+        }
+    }
+}
+
+/** Small square icon button (40 dp) for secondary actions. */
+@Composable
+fun IconChip(symbol: String, active: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.size(40.dp, 36.dp).clip(RoundedCornerShape(9.dp)).background(if (active) p.accent.copy(alpha = 0.25f) else p.cardHi).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center) { Text(symbol, color = if (active) p.accent else p.text, fontSize = 15.sp) }
+}
+
+/** Status chip used for diagnostic results (text + colour, never colour alone). */
+@Composable
+fun StatusChip(text: String, color: Color) {
+    Text(text, Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+        color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
