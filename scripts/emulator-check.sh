@@ -29,10 +29,10 @@ shot 06_history HISTORY "--ez sim true --ei demoRides 2" 40
 shot 07_settings SETTINGS "" 5
 shot 08_customize CUSTOMIZE "" 5
 shot 09_bluetooth BLUETOOTH "" 5
-adb shell settings put system user_rotation 1
+adb shell cmd window user-rotation lock 1; sleep 2
 shot 02_ride_landscape RIDE "--ez sim true --ez rec true" 35
 shot 10_offroad_landscape OFFROAD "--ez sim true" 20
-adb shell settings put system user_rotation 0
+adb shell cmd window user-rotation lock 0
 adb logcat -d | grep -E "FATAL EXCEPTION" -A20 > shots/crash_log.txt
 if [ -s shots/crash_log.txt ]; then echo "Crash log:"; head -60 shots/crash_log.txt; fail=1; fi
 ls shots

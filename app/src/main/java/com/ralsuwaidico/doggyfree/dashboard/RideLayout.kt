@@ -40,7 +40,7 @@ object ShortNames {
         "gps.alt" to "ALTITUDE", "gps.heading" to "COURSE", "phone.compass" to "HEADING", "phone.lean" to "LEAN EST.", "phone.pitch" to "PITCH EST.",
         "phone.roll" to "ROLL EST.", "phone.g_total" to "G-FORCE", "phone.long_g" to "ACCEL G", "phone.battery" to "PHONE BATT", "phone.batt_temp" to "PHONE TEMP",
         "phone.thermal" to "PHONE HEAT", "ext.hr" to "HEART", "ride.distance" to "RIDE DIST", "ride.avg_speed" to "AVG SPD", "ride.max_speed" to "MAX SPD",
-        "ride.moving_time" to "MOVING", "ride.elev_gain" to "CLIMB", "ride.gradient" to "GRADIENT", "nav.wp_dist" to "WAYPOINT", "nav.start_dist" to "TO START",
+        "ride.moving_time" to "MOVING", "ride.elev_gain" to "CLIMB", "ride.gradient" to "GRADIENT", "nav.wp_dist" to "WAYPOINT", "nav.wp_bearing" to "BEARING", "calc.fuel_to_dest" to "FUEL DEST", "calc.slip" to "SLIP EST.", "nav.start_dist" to "TO START",
         "calc.fuel_to_start" to "FUEL HOME", "ecu.dtc_count" to "FAULTS", "gps.accuracy" to "GPS ACC.", "gps.sats" to "SATS", "phone.baro" to "PRESSURE",
         "ecu.runtime" to "RUNTIME", "calc.dist_refuel" to "SINCE FUEL", "ext.tpms_f_p" to "FRONT TYRE", "ext.tpms_r_p" to "REAR TYRE",
     )

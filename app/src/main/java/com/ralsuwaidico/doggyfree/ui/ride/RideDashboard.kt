@@ -249,7 +249,8 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
     val states = e.reg.states.value
     val primary = ids.firstOrNull()?.let { states[it] }
     val zone = primary?.reading?.value?.let { v -> e.warnings.limits(primary.def.id)?.let { e.warnings.zoneOf(it, v).first } } ?: Zone.NORMAL
-    val start = now - layout.windowSec * 1000L
+    val earliest = ids.mapNotNull { e.reg.history(it, now - layout.windowSec * 1000L).firstOrNull()?.first }.minOrNull() ?: now
+    val start = maxOf(now - layout.windowSec * 1000L, minOf(earliest, now - 60_000L))
     Column(modifier.clip(RoundedCornerShape(7.dp)).background(p.card).clickable(onClick = onTap).padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((preset?.name ?: "No graph").uppercase(), color = p.dim, style = Type.label.copy(fontSize = 9.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -280,7 +281,8 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
         LineChart(series, start, now, Modifier.weight(1f).padding(top = 4.dp), normalized = false, limits = ids.firstOrNull()?.let { e.warnings.limits(it) }, compact = true)
         // legend
         FlowLegend(series.map { it.label to it.color })
-        Text("LIVE · ${if (layout.windowSec >= 60) "${layout.windowSec / 60} MIN" else "${layout.windowSec} S"}",
+        val shown = ((now - start) / 1000).toInt()
+        Text("LIVE · ${if (shown >= 60) "${shown / 60} MIN" else "$shown S"}" + if (shown < layout.windowSec) " OF ${layout.windowSec / 60} MIN" else "",
             Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(4.dp)).background(p.cardHi).padding(vertical = 3.dp),
             color = p.dim, style = Type.label.copy(fontSize = 9.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
@@ -337,9 +339,9 @@ fun Tile(e: Engine, id: String, style: TileStyle, now: Long, modifier: Modifier)
     }
     Column(modifier.clip(RoundedCornerShape(6.dp)).background(if (zone == Zone.CRITICAL) p.critical.copy(alpha = 0.18f) else p.card).padding(horizontal = 7.dp, vertical = 5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (def == null) "EMPTY" else ShortNames.of(id, def.name), color = p.dim, style = Type.label.copy(fontSize = 9.sp), maxLines = 1, softWrap = false,
-                modifier = Modifier.weight(1f))
-            Num.tag(q)?.let { Text(it, color = p.quality(q), style = Type.label.copy(fontSize = 7.sp), maxLines = 1) }
+            Text(if (def == null) "EMPTY" else ShortNames.of(id, def.name), color = p.dim, style = Type.label.copy(fontSize = 9.sp, letterSpacing = 0.3.sp), maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Clip, modifier = Modifier.weight(1f))
+            Num.tag(q)?.let { Text(it, color = p.quality(q), style = Type.label.copy(fontSize = 7.sp, letterSpacing = 0.sp), maxLines = 1, modifier = Modifier.padding(start = 3.dp)) }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val density = LocalDensity.current

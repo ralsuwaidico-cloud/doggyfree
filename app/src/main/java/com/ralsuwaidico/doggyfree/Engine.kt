@@ -139,13 +139,13 @@ class Engine(val ctx: Context) {
     }
 
     private fun defaultPresets() = listOf(
-        GraphPreset("p1", "Throttle · RPM · speed · est. power", listOf("ecu.tps", "ecu.rpm", "speed", "calc.hp"), normalized = true),
-        GraphPreset("p2", "Coolant · load · RPM · throttle", listOf("ecu.coolant", "ecu.load", "ecu.rpm", "ecu.tps"), normalized = true),
-        GraphPreset("p3", "Battery voltage · RPM", listOf("ecu.battery_v", "ecu.rpm")),
-        GraphPreset("p4", "Fuel consumption · speed", listOf("calc.fuel_rate", "speed")),
-        GraphPreset("p5", "GPS altitude · speed · pitch · roll", listOf("gps.alt", "gps.speed", "phone.pitch", "phone.roll"), normalized = true),
-        GraphPreset("p6", "Throttle · RPM · est. torque · est. power", listOf("ecu.tps", "ecu.rpm", "calc.torque", "calc.hp"), normalized = true),
-        GraphPreset("p7", "Speed · altitude · gradient", listOf("speed", "gps.alt", "ride.gradient"), normalized = true),
+        GraphPreset("p1", "Power", listOf("ecu.tps", "ecu.rpm", "speed", "calc.hp"), normalized = true),
+        GraphPreset("p2", "Engine monitor", listOf("ecu.coolant", "ecu.load", "ecu.rpm", "ecu.tps"), normalized = true),
+        GraphPreset("p3", "Charging", listOf("ecu.battery_v", "ecu.rpm")),
+        GraphPreset("p4", "Fuel", listOf("calc.fuel_rate", "speed")),
+        GraphPreset("p5", "Terrain", listOf("gps.alt", "gps.speed", "phone.pitch", "phone.roll"), normalized = true),
+        GraphPreset("p6", "Torque & power", listOf("ecu.tps", "ecu.rpm", "calc.torque", "calc.hp"), normalized = true),
+        GraphPreset("p7", "Climb", listOf("speed", "gps.alt", "ride.gradient"), normalized = true),
     )
 
     /** Informational starting limits — clearly marked as user limits, not Aprilia specifications. Editable or removable. */
@@ -413,8 +413,15 @@ class Engine(val ctx: Context) {
     /** After a crash or power loss, close any ride left open using its last track point time. */
     private fun recoverUnfinishedRides() {
         db.unfinishedRides().forEach { r ->
-            val end = db.lastTrackPoint(r.id)?.t ?: r.startMs
-            db.updateRide(r.id, ContentValues().apply { put("end_ms", end); put("notes", (r.notes + " [Recovered after unexpected shutdown]").trim()) })
+            val track = db.track(r.id)
+            val end = track.lastOrNull()?.t ?: r.startMs
+            val m = RideMetrics(); track.forEach { m.addFix(it.t, it.lat, it.lon, null, it.speed, it.alt) }
+            db.updateRide(r.id, ContentValues().apply {
+                put("end_ms", end); put("notes", (r.notes + " [Recovered after unexpected shutdown]").trim())
+                put("distance_m", m.distanceM); put("moving_ms", m.movingMs); put("stopped_ms", m.stoppedMs); put("max_speed", m.maxSpeedKmh)
+                put("avg_speed", m.avgSpeedKmh); put("elev_gain", m.elevGainM); put("elev_loss", m.elevLossM)
+                put("name", "Ride " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.UK).format(java.util.Date(r.startMs)))
+            })
             db.insertEvent(r.id, RideEvent(end, "recovery", null, null, null, null, null, null, null, "Ride closed automatically after app restart"))
         }
     }

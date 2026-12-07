@@ -9,6 +9,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import com.ralsuwaidico.doggyfree.Engine
 import com.ralsuwaidico.doggyfree.bluetooth.Capability
 import com.ralsuwaidico.doggyfree.bluetooth.DeviceCategory
@@ -146,13 +149,16 @@ fun BluetoothScreen(e: Engine, back: () -> Unit) {
         if (!e.bt.isEnabled) Card(Modifier.fillMaxWidth(), highlight = p.caution) { Body("Bluetooth is off or permission is missing.") }
         slots.sortedBy { it.priority }.forEach { s ->
             val connected = s.address != null && (s.address in audio || (s.category == DeviceCategory.OBD && ecu?.phase?.name == "POLLING"))
-            Card(Modifier.fillMaxWidth().clickable { expanded = if (expanded == s.id) null else s.id }, highlight = if (connected) p.normal else null) {
+            Card(Modifier.fillMaxWidth().clickable { expanded = if (expanded == s.id) null else s.id }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Body(s.label, bold = true)
-                        Label("${s.category.title} · ${s.deviceName ?: s.address ?: "unassigned"} · ${if (connected) "connected" else "not connected"}")
+                    androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (connected) p.normal else if (s.address != null) p.caution else p.dim))
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        androidx.compose.material3.Text(s.label, color = p.text, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                        androidx.compose.material3.Text("${s.category.title} · ${s.deviceName ?: s.address ?: "no device"}", color = p.dim, fontSize = 11.sp, maxLines = 1)
                     }
-                    Label("P${s.priority}")
+                    androidx.compose.material3.Text(if (connected) "Connected" else if (s.address != null) "Not connected" else "Empty",
+                        color = if (connected) p.normal else p.dim, fontSize = 11.sp)
                 }
                 if (expanded == s.id) SlotDetails(e, s, connected, tick, { assigning = s.id }, { inspecting = true; scope.launch { report = e.bt.inspectGatt(it); inspecting = false } })
             }
