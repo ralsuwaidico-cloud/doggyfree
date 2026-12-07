@@ -95,6 +95,16 @@ fun OffroadScreen(e: Engine, back: () -> Unit) {
     }
     Screen("Off-road", back) {
         StatusStrip(e)
+        Card(Modifier.fillMaxWidth()) {
+            Title("Gaia GPS")
+            val gaia = NavApps.gaia(ctx)
+            if (gaia == null) Label("Gaia GPS is not installed. Install it from Google Play; download offline maps inside Gaia (Gaia's own subscription and map rules apply).")
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Gaia full screen", Modifier.weight(1f)) { NavApps.open(ctx, gaia, false) }
+                BigButton("Gaia + telemetry (split)", Modifier.weight(1f)) { NavApps.open(ctx, gaia, true) }
+            }
+            Label("Telemetry, warnings, helmet announcements and breadcrumb recording keep running in the background while Gaia is open. Return here with the recent-apps button.", size = 12)
+        }
         Card(Modifier.fillMaxWidth().height(320.dp)) { TrackMini(e, Modifier.fillMaxSize()) }
         Label("Offline breadcrumb view: orange = this ride, blue = loaded route, white ring = start. Full offline maps (MapLibre) arrive in a later build.", size = 12)
         Card(Modifier.fillMaxWidth().height(160.dp)) { Compass(e, now) }
@@ -154,7 +164,7 @@ fun OffroadScreen(e: Engine, back: () -> Unit) {
             SmallButton("Backtrack: follow this ride back to the start", Modifier.fillMaxWidth()) {
                 val id = rec.rideId
                 val t = id?.let { e.db.track(it) }.orEmpty()
-                if (t.size < 2) msg = "Nothing recorded yet in this ride" else { e.loadRoute(GpxRoute("Backtrack", t.map { GpxPoint(it.lat, it.lon, it.alt) }), reversed = true); msg = "Backtracking ${t.size} points" }
+                if (t.size < 2) msg = "Nothing recorded yet in this ride" else { e.loadRoute(GpxRoute("Backtrack", t.map { GpxPoint(it.lat, it.lon, it.alt) }, emptyList()), reversed = true); msg = "Backtracking ${t.size} points" }
             }
             SmallButton("Send current route to Gaia GPS / other app (GPX)", Modifier.fillMaxWidth()) {
                 val r = nav.route

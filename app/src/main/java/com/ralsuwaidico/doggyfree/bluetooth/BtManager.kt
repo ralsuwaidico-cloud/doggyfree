@@ -88,6 +88,28 @@ data class GattReport(
     val capabilities: Set<Capability> = emptySet(),
 )
 
+/** Pure Bluetooth decision logic (unit-tested). */
+object BtLogic {
+    fun guessCapabilities(d: Discovered): Set<Capability> {
+        val c = mutableSetOf<Capability>()
+        val p = d.profiles.joinToString()
+        if ("A2DP" in p) c += Capability.AUDIO_MEDIA
+        if ("HFP" in p || "HSP" in p) c += Capability.AUDIO_CALLS
+        if ("AVRCP" in p) c += Capability.MEDIA_REMOTE
+        if ("SPP" in p) c += Capability.SERIAL
+        val n = d.name.orEmpty().uppercase()
+        if ("OBD" in n || "ELM" in n || "VLINK" in n || "VEEPEAK" in n || "VGATE" in n) c += Capability.OBD_ELM327
+        return c
+    }
+
+    /** Slots to reconnect automatically, most important first. */
+    fun autoConnectOrder(slots: List<DeviceSlot>): List<DeviceSlot> = slots.filter { it.address != null && it.autoConnect }.sortedBy { it.priority }
+
+    /** Default slot set required by the spec. */
+    val requiredCategories = listOf(DeviceCategory.OBD, DeviceCategory.BIKE_NATIVE, DeviceCategory.HELMET_PRIMARY, DeviceCategory.SENSOR,
+        DeviceCategory.IPHONE, DeviceCategory.HANDLEBAR)
+}
+
 object BtNames {
     private val known = mapOf(
         "1101" to "Serial Port (SPP)", "1108" to "Headset (HSP)", "110A" to "Audio Source", "110B" to "Audio Sink (A2DP)",
@@ -261,17 +283,7 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
         logEvent(slotId, d.address, "assigned")
     }
 
-    fun guessCapabilities(d: Discovered): Set<Capability> {
-        val c = mutableSetOf<Capability>()
-        val p = d.profiles.joinToString()
-        if ("A2DP" in p) c += Capability.AUDIO_MEDIA
-        if ("HFP" in p || "HSP" in p) c += Capability.AUDIO_CALLS
-        if ("AVRCP" in p) c += Capability.MEDIA_REMOTE
-        if ("SPP" in p) c += Capability.SERIAL
-        val n = d.name.orEmpty().uppercase()
-        if ("OBD" in n || "ELM" in n || "VLINK" in n || "VEEPEAK" in n) c += Capability.OBD_ELM327
-        return c
-    }
+    fun guessCapabilities(d: Discovered): Set<Capability> = BtLogic.guessCapabilities(d)
 
     fun unassign(slotId: String) = updateSlot(slotId) { it.copy(address = null, deviceName = null, capabilities = emptySet()) }
 

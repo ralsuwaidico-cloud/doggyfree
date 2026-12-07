@@ -135,14 +135,13 @@ class Engine(val ctx: Context) {
     }
 
     private fun defaultPresets() = listOf(
-        GraphPreset("p1", "Throttle · RPM · torque · power", listOf("ecu.tps", "ecu.rpm", "calc.torque", "calc.hp"), normalized = true),
-        GraphPreset("p2", "Cooling", listOf("ecu.coolant", "ecu.oil_temp", "speed", "ecu.fan")),
-        GraphPreset("p3", "Engine temp · throttle · load", listOf("ecu.coolant", "ecu.tps", "ecu.load")),
-        GraphPreset("p4", "Battery · RPM", listOf("ecu.battery_v", "ecu.rpm")),
-        GraphPreset("p5", "Wheel speeds", listOf("ecu.wheel_f", "ecu.wheel_r")),
-        GraphPreset("p6", "Speed · altitude · gradient", listOf("speed", "gps.alt", "ride.gradient")),
-        GraphPreset("p7", "Tyres", listOf("ext.tpms_f_p", "ext.tpms_r_p", "ext.tpms_f_t", "ext.tpms_r_t")),
-        GraphPreset("p8", "Fuel · speed · throttle", listOf("calc.fuel_rate", "speed", "ecu.tps")),
+        GraphPreset("p1", "Throttle · RPM · speed · est. power", listOf("ecu.tps", "ecu.rpm", "speed", "calc.hp"), normalized = true),
+        GraphPreset("p2", "Coolant · load · RPM · throttle", listOf("ecu.coolant", "ecu.load", "ecu.rpm", "ecu.tps"), normalized = true),
+        GraphPreset("p3", "Battery voltage · RPM", listOf("ecu.battery_v", "ecu.rpm")),
+        GraphPreset("p4", "Fuel consumption · speed", listOf("calc.fuel_rate", "speed")),
+        GraphPreset("p5", "GPS altitude · speed · pitch · roll", listOf("gps.alt", "gps.speed", "phone.pitch", "phone.roll"), normalized = true),
+        GraphPreset("p6", "Throttle · RPM · est. torque · est. power", listOf("ecu.tps", "ecu.rpm", "calc.torque", "calc.hp"), normalized = true),
+        GraphPreset("p7", "Speed · altitude · gradient", listOf("speed", "gps.alt", "ride.gradient"), normalized = true),
     )
 
     /** Informational starting limits — clearly marked as user limits, not Aprilia specifications. Editable or removable. */

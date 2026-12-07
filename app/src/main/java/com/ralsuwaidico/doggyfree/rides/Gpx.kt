@@ -2,9 +2,7 @@ package com.ralsuwaidico.doggyfree.rides
 
 import android.content.Context
 import android.content.Intent
-import android.util.Xml
 import androidx.core.content.FileProvider
-import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -32,29 +30,24 @@ object Gpx {
         append("  </trkseg></trk>\n</gpx>\n")
     }
 
+    /** Parses tracks, routes and waypoints. Uses the standard DOM parser (works on Android and in JVM tests). */
     fun parse(input: InputStream, fallbackName: String): GpxRoute {
-        val p = Xml.newPullParser(); p.setInput(input, null)
-        val track = mutableListOf<GpxPoint>(); val wps = mutableListOf<GpxPoint>()
-        var name: String? = null
-        var cur: GpxPoint? = null; var curTag = ""; var text = ""
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            when (p.eventType) {
-                XmlPullParser.START_TAG -> {
-                    when (p.name) {
-                        "trkpt", "rtept", "wpt" -> { curTag = p.name; cur = GpxPoint(p.getAttributeValue(null, "lat").toDouble(), p.getAttributeValue(null, "lon").toDouble()) }
-                    }
-                    text = ""
-                }
-                XmlPullParser.TEXT -> text = p.text ?: ""
-                XmlPullParser.END_TAG -> when (p.name) {
-                    "ele" -> cur = cur?.copy(ele = text.trim().toDoubleOrNull())
-                    "name" -> if (cur != null) cur = cur.copy(name = text.trim()) else if (name == null) name = text.trim()
-                    "trkpt", "rtept" -> { cur?.let { track += it }; cur = null }
-                    "wpt" -> { cur?.let { wps += it }; cur = null }
-                }
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false }.newDocumentBuilder().parse(input)
+        fun pts(tag: String): List<GpxPoint> {
+            val nl = doc.getElementsByTagName(tag)
+            return (0 until nl.length).mapNotNull { i ->
+                val el = nl.item(i) as org.w3c.dom.Element
+                val lat = el.getAttribute("lat").toDoubleOrNull() ?: return@mapNotNull null
+                val lon = el.getAttribute("lon").toDoubleOrNull() ?: return@mapNotNull null
+                fun child(n: String) = el.getElementsByTagName(n).let { if (it.length > 0) it.item(0).textContent?.trim() else null }
+                GpxPoint(lat, lon, child("ele")?.toDoubleOrNull(), child("name"))
             }
         }
-        return GpxRoute(name ?: fallbackName, track, wps)
+        val track = pts("trkpt").ifEmpty { pts("rtept") }
+        val names = doc.getElementsByTagName("name")
+        var name: String? = null
+        for (i in 0 until names.length) { val parent = names.item(i).parentNode?.nodeName; if (parent == "trk" || parent == "rte" || parent == "metadata") { name = names.item(i).textContent?.trim(); break } }
+        return GpxRoute(name ?: fallbackName, track, pts("wpt"))
     }
 }
 
