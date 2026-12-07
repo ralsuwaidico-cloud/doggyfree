@@ -10,12 +10,16 @@ adb shell wm density 450
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_CONNECT BLUETOOTH_SCAN POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 adb shell settings put system accelerometer_rotation 0
+# The emulator's own launcher sometimes shows "isn't responding" dialogs; hide them so they do not cover screenshots.
+adb shell settings put global hide_error_dialogs 1
+adb shell am force-stop com.google.android.apps.nexuslauncher
 adb logcat -c
 fail=0
 shot() { # name section extra wait
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.MainActivity --es section "$2" $3 >/dev/null
   sleep "$4"
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 1
   if [ -z "$(adb shell pidof $PKG)" ]; then echo "CRASH on $1"; fail=1; fi
   adb exec-out screencap -p > "shots/$1.png"
 }

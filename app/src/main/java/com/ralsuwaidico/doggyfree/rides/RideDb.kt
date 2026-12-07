@@ -48,7 +48,8 @@ class RideDb(ctx: Context) : SQLiteOpenHelper(ctx, "doggyfree.db", null, 1) {
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
     fun startRide(startMs: Long, simulated: Boolean): Long = writableDatabase.insert("rides", null, ContentValues().apply {
-        put("start_ms", startMs); put("name", "Ride"); put("simulated", if (simulated) 1 else 0)
+        put("start_ms", startMs); put("simulated", if (simulated) 1 else 0)
+        put("name", "Ride " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.UK).format(java.util.Date(startMs)))
     })
 
     fun updateRide(id: Long, cv: ContentValues) { writableDatabase.update("rides", cv, "id=?", arrayOf(id.toString())) }
