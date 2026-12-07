@@ -72,7 +72,7 @@ fun RideHeader(e: Engine, compact: Boolean, onSettings: () -> Unit) {
             if (!compact) Text("${g.active.make} ${g.active.model}".uppercase(), color = p.dim, style = Type.label.copy(fontSize = 9.sp))
         }
         if (compact) { StatusRow(e, Modifier.weight(2f)); Text(java.text.SimpleDateFormat("HH:mm", Locale.UK).format(java.util.Date(tick)), color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.text) }
+        IconButton(onClick = onSettings, modifier = Modifier.size(if (compact) 40.dp else 48.dp)) { Icon(Icons.Outlined.Settings, "Settings", tint = p.text) }
     }
     if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(5.dp)).background(p.card).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -135,8 +135,8 @@ fun RideDashboard(e: Engine, landscape: Boolean) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showMap) NavPanel(e, now, { toggle("map") }, Modifier.weight(if (expanded == "map" || !layout.showGraph) 1f else layout.mapWeight).fillMaxHeight())
             if (expanded != "map") Column(Modifier.weight(1f - layout.mapWeight).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (showGraph) GraphPanel(e, layout, now, { toggle("graph") }, Modifier.fillMaxWidth().weight(1.1f)) else Spacer(Modifier.weight(0.2f))
-                if (expanded != "graph") TileGrid(e, layout, now, Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp))
+                if (showGraph) GraphPanel(e, layout, now, { toggle("graph") }, Modifier.fillMaxWidth().weight(1.15f), compact = true) else Spacer(Modifier.weight(0.2f))
+                if (expanded != "graph") TileGrid(e, layout, now, Modifier.fillMaxWidth().weight(1f))
                 WarningStrip(e)
             }
         }
@@ -241,7 +241,7 @@ fun Chip(text: String, modifier: Modifier = Modifier, color: Color? = null) {
 // ---------------------------------------------------------------- graph panel
 
 @Composable
-fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modifier: Modifier) {
+fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modifier: Modifier, compact: Boolean = false) {
     val p = LocalPalette.current
     val presets by e.presets.collectAsState()
     val preset = presets.firstOrNull { it.id == layout.presetId } ?: presets.firstOrNull()
@@ -255,6 +255,10 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((preset?.name ?: "No graph").uppercase(), color = p.dim, style = Type.label.copy(fontSize = 9.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
+            if (compact && primary != null) {
+                Text(Num.format(primary, now) + " " + primary.def.unit, color = if (zone == Zone.NORMAL) SeriesColors[0] else p.zone(zone), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(6.dp))
+            }
             Text("⇄", color = p.dim, fontSize = 13.sp, modifier = Modifier.clickable {
                 if (presets.isNotEmpty()) {
                     val i = presets.indexOfFirst { it.id == layout.presetId }
@@ -265,7 +269,7 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
                 }
             }.padding(horizontal = 4.dp))
         }
-        if (primary != null) {
+        if (primary != null && !compact) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(Num.format(primary, now), color = if (zone == Zone.NORMAL) SeriesColors[0] else p.zone(zone), style = Type.number.copy(fontSize = 26.sp))
                 Text(" " + primary.def.unit, color = p.dim, style = Type.unit, modifier = Modifier.padding(bottom = 4.dp))
@@ -280,9 +284,11 @@ fun GraphPanel(e: Engine, layout: RideLayout, now: Long, onTap: () -> Unit, modi
         }
         LineChart(series, start, now, Modifier.weight(1f).padding(top = 4.dp), normalized = false, limits = ids.firstOrNull()?.let { e.warnings.limits(it) }, compact = true)
         // legend
-        FlowLegend(series.map { it.label to it.color })
+        if (compact) Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            series.forEach { sr -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(sr.color)); Text(" " + sr.label, color = p.dim, fontSize = 9.sp, maxLines = 1) } }
+        } else FlowLegend(series.map { it.label to it.color })
         val shown = ((now - start) / 1000).toInt()
-        Text("LIVE · ${if (shown >= 60) "${shown / 60} MIN" else "$shown S"}" + if (shown < layout.windowSec) " OF ${layout.windowSec / 60} MIN" else "",
+        if (!compact) Text("LIVE · ${if (shown >= 60) "${shown / 60} MIN" else "$shown S"}" + if (shown < layout.windowSec) " OF ${layout.windowSec / 60} MIN" else "",
             Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(4.dp)).background(p.cardHi).padding(vertical = 3.dp),
             color = p.dim, style = Type.label.copy(fontSize = 9.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
@@ -337,28 +343,37 @@ fun Tile(e: Engine, id: String, style: TileStyle, now: Long, modifier: Modifier)
         zone != Zone.NORMAL -> p.zone(zone)
         else -> p.text
     }
-    Column(modifier.clip(RoundedCornerShape(6.dp)).background(if (zone == Zone.CRITICAL) p.critical.copy(alpha = 0.18f) else p.card).padding(horizontal = 7.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (def == null) "EMPTY" else ShortNames.of(id, def.name), color = p.dim, style = Type.label.copy(fontSize = 9.sp, letterSpacing = 0.3.sp), maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Clip, modifier = Modifier.weight(1f))
-            Num.tag(q)?.let { Text(it, color = p.quality(q), style = Type.label.copy(fontSize = 7.sp, letterSpacing = 0.sp), maxLines = 1, modifier = Modifier.padding(start = 3.dp)) }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val density = LocalDensity.current
-            val chars = value.length.coerceAtLeast(2)
-            val byWidth = with(density) { (maxWidth.toPx() / (chars * 0.62f)).toSp() }
-            val byHeight = with(density) { (maxHeight.toPx() * 0.78f).toSp() }
-            val size = minOf(byWidth.value, byHeight.value, 34f).sp
-            Text(value, Modifier.align(Alignment.CenterStart), color = valueColor, style = Type.number.copy(fontSize = size), maxLines = 1, softWrap = false)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(def?.unit ?: "", color = p.dim, style = Type.unit.copy(fontSize = 10.sp), maxLines = 1)
-            if (style == TileStyle.VALUE_BAR && def != null && def.type == DataType.NUMBER) {
-                val v = s?.reading?.value
-                val frac = if (v == null || q == Quality.UNAVAILABLE) 0f else ((v - def.scaleMin) / (def.scaleMax - def.scaleMin)).toFloat().coerceIn(0f, 1f)
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(p.line)) {
-                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (zone == Zone.NORMAL) p.normal else p.zone(zone)))
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(6.dp)).background(if (zone == Zone.CRITICAL) p.critical.copy(alpha = 0.18f) else p.card)
+        .padding(horizontal = 7.dp, vertical = 4.dp)) {
+        val short = maxHeight < 64.dp
+        val density = LocalDensity.current
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (def == null) "EMPTY" else ShortNames.of(id, def.name), color = p.dim, style = Type.label.copy(fontSize = 9.sp, letterSpacing = 0.3.sp), maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Clip, modifier = Modifier.weight(1f))
+                Num.tag(q)?.let { Text(it, color = p.quality(q), style = Type.label.copy(fontSize = 7.sp, letterSpacing = 0.sp), maxLines = 1, modifier = Modifier.padding(start = 3.dp)) }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                // number sized to the space it has: never truncated, never wrapped
+                val unitChars = if (short) (def?.unit?.length ?: 0) + 1 else 0
+                val chars = (value.length + unitChars * 0.55f).coerceAtLeast(2f)
+                val byWidth = with(density) { (maxWidth.toPx() / (chars * 0.62f)).toSp() }
+                val byHeight = with(density) { (maxHeight.toPx() * 0.82f).toSp() }
+                val size = minOf(byWidth.value, byHeight.value, 34f).sp
+                Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.Bottom) {
+                    Text(value, color = valueColor, style = Type.number.copy(fontSize = size), maxLines = 1, softWrap = false)
+                    if (short && def != null) Text(" " + def.unit, color = p.dim, style = Type.unit.copy(fontSize = 10.sp), maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                }
+            }
+            if (!short) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(def?.unit ?: "", color = p.dim, style = Type.unit.copy(fontSize = 10.sp), maxLines = 1)
+                if (style == TileStyle.VALUE_BAR && def != null && def.type == DataType.NUMBER) {
+                    val v = s?.reading?.value
+                    val frac = if (v == null || q == Quality.UNAVAILABLE) 0f else ((v - def.scaleMin) / (def.scaleMax - def.scaleMin)).toFloat().coerceIn(0f, 1f)
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(p.line)) {
+                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(if (zone == Zone.NORMAL) p.normal else p.zone(zone)))
+                    }
                 }
             }
         }

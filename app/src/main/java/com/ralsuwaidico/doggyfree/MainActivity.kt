@@ -116,8 +116,8 @@ class MainActivity : ComponentActivity() {
             val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             if (landscape) {
                 c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                c.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-            } else c.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
 
         DoggyTheme(palette) {
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                     val sim by e.simulation.collectAsState()
                     if (sim) SimBanner()
                     RideHeader(e, compact = landscape) { open(Page.SETTINGS) }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(if (landscape) 2.dp else 6.dp))
                     Box(Modifier.weight(1f)) {
                         when (tab) {
                             Tab.RIDE -> RideDashboard(e, landscape)
@@ -168,8 +168,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BottomStrip(current: Tab, compact: Boolean, onSelect: (Tab) -> Unit) {
     val p = LocalPalette.current
-    HorizontalDivider(color = p.line, thickness = 1.dp, modifier = Modifier.padding(top = 6.dp))
-    Row(Modifier.fillMaxWidth().height(if (compact) 44.dp else 56.dp)) {
+    HorizontalDivider(color = p.line, thickness = 1.dp, modifier = Modifier.padding(top = if (compact) 4.dp else 6.dp))
+    Row(Modifier.fillMaxWidth().height(if (compact) 38.dp else 56.dp)) {
         Tab.entries.forEach { t ->
             val sel = t == current
             val c = if (sel) p.accent else p.dim

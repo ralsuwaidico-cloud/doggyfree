@@ -204,8 +204,11 @@ fun TripTile(label: String, km: Double, modifier: Modifier, onReset: () -> Unit)
     var confirm by remember { mutableStateOf(false) }
     Column(modifier.clip(RoundedCornerShape(6.dp)).background(p.card).clickable { if (confirm) { onReset(); confirm = false } else confirm = true }.padding(horizontal = 7.dp, vertical = 5.dp)) {
         Text(label, color = p.dim, style = Type.label.copy(fontSize = 9.sp))
-        Text("%.2f".format(km), Modifier.weight(1f), color = p.text, style = Type.number.copy(fontSize = 22.sp), maxLines = 1)
-        Text(if (confirm) "TAP AGAIN TO RESET" else "km", color = if (confirm) p.caution else p.dim, fontSize = 9.sp, maxLines = 1)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val size = minOf(maxHeight.value * 0.8f, maxWidth.value / 3.2f, 30f)
+            Text("%.2f".format(km), Modifier.align(Alignment.CenterStart), color = p.text, style = Type.number.copy(fontSize = size.sp), maxLines = 1, softWrap = false)
+        }
+        Text(if (confirm) "TAP AGAIN TO RESET" else "km", color = if (confirm) p.caution else p.dim, fontSize = 9.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -279,7 +282,7 @@ fun RallyTab(e: Engine, landscape: Boolean, setKeys: (((Int) -> Boolean)?) -> Un
         capPanel(Modifier.weight(1f).fillMaxHeight())
         Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             tripPanel(Modifier.fillMaxWidth().weight(1f))
-            tiles(Modifier.fillMaxWidth().height(64.dp))
+            tiles(Modifier.fillMaxWidth().weight(0.55f))
             WarningStrip(e)
         }
     }
