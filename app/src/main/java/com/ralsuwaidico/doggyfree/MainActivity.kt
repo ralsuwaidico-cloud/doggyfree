@@ -30,12 +30,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var engine: Engine
     /** Hardware/handlebar keys handled by the visible screen (e.g. rally trip correction). */
     var keyHandler: ((Int) -> Boolean)? = null
+    private var startSection: Section? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = Engine.get(this)
         engine.start()
         engine.ensureService()
+        // Test hooks for the automated emulator check (debug builds only; never in the installable release).
+        if (BuildConfig.DEBUG) {
+            intent.getStringExtra("section")?.let { n -> Section.entries.firstOrNull { it.name == n }?.let { startSection = it; engine.updateSettings { s -> s.copy(setupDone = true) } } }
+            if (intent.getBooleanExtra("sim", false)) { engine.setSimulation(true); if (intent.getBooleanExtra("rec", false)) engine.startRecording() }
+        }
         setContent { App(engine) }
     }
 
@@ -52,7 +58,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun App(e: Engine) {
         val settings by e.settings.collectAsState()
-        val stack = remember { mutableStateListOf(if (settings.setupDone) Section.HOME else Section.SETUP) }
+        val stack = remember { mutableStateListOf(startSection ?: if (settings.setupDone) Section.HOME else Section.SETUP) }
         var rideId by remember { mutableLongStateOf(0L) }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { e.onPermissionsGranted() }
         LaunchedEffect(Unit) { val m = Permissions.missing(this@MainActivity); if (m.isNotEmpty()) launcher.launch(m.toTypedArray()) }

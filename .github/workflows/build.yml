@@ -27,7 +27,7 @@ jobs:
         run: set -o pipefail; gradle :app:testDebugUnitTest 2>&1 | tee test.log
       - name: Build APK
         shell: bash
-        run: set -o pipefail; gradle :app:assembleRelease 2>&1 | tee build.log
+        run: set -o pipefail; gradle :app:assembleRelease :app:assembleDebug 2>&1 | tee build.log
       - name: Report errors as annotations
         if: failure()
         shell: bash
@@ -35,6 +35,37 @@ jobs:
           cat test.log build.log 2>/dev/null | grep -E "^e: |FAILED|AssertionError|expected:|What went wrong" -A1 | sed 's#file:///home/runner/work/doggyfree/doggyfree/app/src/main/java/com/ralsuwaidico/doggyfree/##' > errs.txt || true
           split -l 12 errs.txt part_ || true
           for f in part_*; do msg=$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' "$f"); echo "::error::$msg"; done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator install, launch and screen check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/emulator-check.sh
+      - name: Report emulator crash as annotation
+        if: failure()
+        shell: bash
+        run: |
+          [ -s shots/crash_log.txt ] || exit 0
+          split -l 14 shots/crash_log.txt cpart_
+          for f in cpart_*; do msg=$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' "$f"); echo "::error::$msg"; done
+      - name: Publish screenshots to the 'screenshots' branch
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          mkdir -p /tmp/ss && cp shots/* /tmp/ss/ && cd /tmp/ss
+          git init -q -b screenshots && git config user.name "Doggyfree CI" && git config user.email "ci@users.noreply.github.com"
+          echo "Screenshots from build ${{ github.run_number }} (${{ github.sha }}). Simulation data, clearly labelled." > README.md
+          git add -A && git commit -q -m "Screenshots build ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" screenshots
       - name: Rename APK
         run: |
           mkdir -p out
@@ -43,7 +74,9 @@ jobs:
         if: always()
         with:
           name: test-results
-          path: app/build/reports/tests/
+          path: |
+            app/build/reports/tests/
+            shots/
       - uses: actions/upload-artifact@v4
         with:
           name: Doggyfree-apk
@@ -54,5 +87,5 @@ jobs:
         run: |
           gh release create "v0.1.${{ github.run_number }}" out/*.apk \
             --title "Doggyfree 0.1.${{ github.run_number }}" \
-            --notes "Automated build ${{ github.sha }}. Unit tests passed. Install on the Samsung Galaxy S24: download the APK and open it." \
+            --notes "Doggyfree 0.1 test build (${{ github.sha }}). Unit tests passed; installed and every section opened on an Android 14 emulator without crashing. Signed with the TEST key (not a production key). Not yet verified on the S24 or the motorcycle — see docs/HARDWARE_CHECKLIST.md. Install: download the APK on the S24 and open it." \
             --latest
