@@ -38,15 +38,15 @@ class RideMetrics(
     var elevLossM = 0.0; private set
     var gradientPct: Double? = null; private set
 
-    private var lastLat = Double.NaN; private var lastLon = Double.NaN; private var lastT = 0L
+    private var lastLat = Double.NaN; private var lastLon = Double.NaN; private var lastT = 0L; private var hasLast = false
     private var elevRef = Double.NaN
     private var gradDist = 0.0; private var gradElevStart = Double.NaN
 
     val avgSpeedKmh: Double get() = if (movingMs < 1000) 0.0 else distanceM / 1000.0 / (movingMs / 3_600_000.0)
 
     fun addFix(timeMs: Long, lat: Double, lon: Double, accuracyM: Double?, speedKmh: Double?, altM: Double?) {
-        if (accuracyM != null && accuracyM > maxAccuracyM) { lastT = timeMs; return }
-        if (lastT > 0) {
+        if (accuracyM != null && accuracyM > maxAccuracyM) { lastT = timeMs; hasLast = true; return }
+        if (hasLast) {
             val dt = timeMs - lastT
             if (dt in 1..60_000) {
                 val d = if (lastLat.isNaN()) 0.0 else Geo.distanceM(lastLat, lastLon, lat, lon)
@@ -59,7 +59,7 @@ class RideMetrics(
             }
         }
         if (altM != null) addAltitude(altM)
-        lastLat = lat; lastLon = lon; lastT = timeMs
+        lastLat = lat; lastLon = lon; lastT = timeMs; hasLast = true
     }
 
     private fun addAltitude(alt: Double) {

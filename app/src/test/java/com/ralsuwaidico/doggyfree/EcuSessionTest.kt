@@ -58,6 +58,7 @@ class EcuSessionTest {
         val fake = FakeElm()
         val s = Elm327Session(fake, reg) { 0L }
         val job = launch { s.run() }
+        try {
         advanceTimeBy(5_000)
         assertEquals(EcuPhase.POLLING, s.status.value.phase)
         assertEquals(setOf(0x05, 0x0C, 0x0D), s.status.value.supportedPids)
@@ -67,7 +68,7 @@ class EcuSessionTest {
         assertEquals(Quality.LIVE, reg.states.value["ecu.rpm"]!!.reading!!.quality)
         assertTrue("every command must be read-only", fake.sent.all { CommandGuard.isAllowed(it) })
         assertFalse(fake.sent.contains("04"))
-        job.cancel()
+        } finally { job.cancel() }
     }
 
     @Test fun recoversFromConnectionFailures() = runTest {
@@ -75,11 +76,12 @@ class EcuSessionTest {
         val fake = FakeElm(failOpens = 2)
         val s = Elm327Session(fake, reg) { 0L }
         val job = launch { s.run() }
+        try {
         advanceTimeBy(20_000)
         assertEquals(3, fake.opens)
         assertEquals(2, s.status.value.reconnects)
         assertEquals(EcuPhase.POLLING, s.status.value.phase)
-        job.cancel()
+        } finally { job.cancel() }
     }
 
     @Test fun recoversFromLinkDropDuringPolling() = runTest {
@@ -87,10 +89,11 @@ class EcuSessionTest {
         val fake = FakeElm(dropAfter = 30)
         val s = Elm327Session(fake, reg) { 0L }
         val job = launch { s.run() }
+        try {
         advanceTimeBy(30_000)
         assertTrue(fake.opens >= 2)
         assertEquals(EcuPhase.POLLING, s.status.value.phase)
-        job.cancel()
+        } finally { job.cancel() }
     }
 }
 

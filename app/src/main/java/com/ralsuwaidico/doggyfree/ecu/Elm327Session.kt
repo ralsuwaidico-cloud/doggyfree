@@ -143,7 +143,7 @@ class Elm327Session(
             _status.update { it.copy(dtcs = d) }
             reg.publish("ecu.dtc_count", d.size.toDouble(), Quality.LIVE, transport.name)
         }
-        runCatching { _status.update { it.copy(pendingDtcs = ObdParser.dtcs(cmd("07", 4000), "47")) } }
+        runCatching { val pending = ObdParser.dtcs(cmd("07", 4000), "47"); _status.update { it.copy(pendingDtcs = pending) } }
         runCatching {
             val raw = ObdParser.cleanLines(cmd("0902", 4000)).joinToString("")
             val hex = raw.substringAfter("4902", "").replace(Regex("^0[1-9]"), "")
