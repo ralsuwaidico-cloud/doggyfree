@@ -41,10 +41,21 @@ adb exec-out run-as $PKG cat files/diag-report.json > shots/example_diagnostic_r
 [ -s shots/example_diagnostic_report.txt ] || { echo "Diagnostic report was not produced"; fail=1; }
 shot 10_device_diagnosis DEVICE_DIAG "--ez sim true --es diagSlot obd" 8
 shot 11_customize CUSTOMIZE "" 5
-adb shell cmd window user-rotation lock 1; sleep 2
-shot 02_ride_landscape RIDE "--ez sim true --ez rec true" 40
-shot 12_offroad_landscape OFFROAD "--ez sim true" 20
-shot 13_rally_landscape RALLY "--ez sim true" 15
+landscape() { # force landscape and confirm it before each landscape capture (the emulator sometimes ignores one request)
+  for i in 1 2 3 4 5; do
+    adb shell settings put system accelerometer_rotation 0
+    adb shell settings put system user_rotation 1
+    adb shell cmd window user-rotation lock 1; sleep 2
+    adb shell dumpsys window displays | grep -qE "mCurrentRotation=(ROTATION_90|1)|mRotation=(ROTATION_90|1)" && return 0
+  done
+  echo "Warning: could not confirm landscape rotation"
+}
+lshot() { landscape; shot "$@"
+  w=$(python3 -c "import struct,sys;print(struct.unpack('>II',open(sys.argv[1],'rb').read(24)[16:24])[0])" "shots/$1.png")
+  if [ "$w" -lt 2000 ]; then echo "Retrying $1 (captured in portrait)"; landscape; shot "$@"; fi }
+lshot 02_ride_landscape RIDE "--ez sim true --ez rec true" 40
+lshot 12_offroad_landscape OFFROAD "--ez sim true" 20
+lshot 13_rally_landscape RALLY "--ez sim true" 15
 adb shell cmd window user-rotation lock 0
 adb logcat -d | grep -E "FATAL EXCEPTION" -A20 > shots/crash_log.txt
 if [ -s shots/crash_log.txt ]; then echo "Crash log:"; head -60 shots/crash_log.txt; fail=1; fi
