@@ -1,0 +1,43 @@
+name: Screen review (v0.1.8 release APK)
+
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/review/**", ".github/workflows/screen-review.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download the published v0.1.8 APK (no rebuild)
+        run: curl -sL -o doggyfree.apk https://github.com/ralsuwaidico-cloud/doggyfree/releases/download/v0.1.8/Doggyfree-0.1.8.apk && ls -la doggyfree.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Drive the app on an S24-sized emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/review/run.sh
+      - name: Publish results to the 'review' branch
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [ -d review ] || exit 0
+          mkdir -p /tmp/rv && cp -r review/* /tmp/rv/ && cd /tmp/rv
+          git init -q -b review && git config user.name "Doggyfree CI" && git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -q -m "Screen review of v0.1.8 (run ${{ github.run_number }})"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" review
