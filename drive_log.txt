@@ -1,0 +1,204 @@
+SHOT review/001_P_setup_wizard_top.png
+SHOT review/002_P_setup_wizard_bottom.png
+TAP Finish
+SHOT review/003_P_home.png
+TAP Bluetooth devices
+SHOT review/004_P_bluetooth_slots_1.png
+SHOT review/005_P_bluetooth_slots_2.png
+TAP OBD adapter
+SHOT review/006_P_bluetooth_obd_slot_settings.png
+SHOT review/007_P_bluetooth_obd_slot_settings_2.png
+SHOT review/008_P_bluetooth_obd_slot_settings_3.png
+TAP Scan nearby
+SHOT review/009_P_bluetooth_discovery.png
+SHOT review/010_P_bluetooth_history.png
+TAP Garage & diagnostics
+SHOT review/011_P_garage_1.png
+SHOT review/012_P_garage_2.png
+SHOT review/013_P_garage_3.png
+TAP Maintenance
+TAP Engine oil
+SHOT review/014_P_maintenance_item_open.png
+SHOT review/015_P_maintenance_2.png
+TAP Dashboard editor
+SHOT review/016_P_editor_1.png
+TAP Circular gauge
+SHOT review/017_P_editor_widget_selected.png
+SHOT review/018_P_editor_widget_settings.png
+SHOT review/019_P_editor_widget_settings_2.png
+SHOT review/020_P_editor_add_widget.png
+TAP Phone & helmet
+SHOT review/021_P_state_helmet_and_iphone_disconnected.png
+TAP Device Lab
+SHOT review/022_P_state_motorcycle_disconnected_devicelab.png
+TAP Sensor library
+SHOT review/023_P_state_sensors_unavailable.png
+TOGGLE Only sensors reporting now True
+SHOT review/024_P_state_gps_fresh.png
+SHOT review/025_P_state_gps_stale.png
+TAP Settings & automation
+SHOT review/026_P_settings_1.png
+SHOT review/027_P_settings_2.png
+SHOT review/028_P_settings_3.png
+SHOT review/029_P_settings_4.png
+TAP Settings & automation
+TAP Warning limits
+SHOT review/030_P_warning_limits_before.png
+MISSING field 112
+SHOT review/031_P_warning_limits_coolant_set_80_88.png
+TAP Device Lab
+TOGGLE Simulation mode True
+SHOT review/032_P_devicelab_simulation_on.png
+SHOT review/033_P_devicelab_live_rates.png
+TAP RIDE
+TAP ● Rec
+TAP Road
+SHOT review/034_P_dashboard_Road.png
+TAP Desert
+SHOT review/035_P_dashboard_Desert.png
+TAP Off-road
+SHOT review/036_P_dashboard_Offroad.png
+TAP Rally
+SHOT review/037_P_dashboard_Rally.png
+TAP Touring
+SHOT review/038_P_dashboard_Touring.png
+TAP Engine monitoring
+SHOT review/039_P_dashboard_Engine_monitoring.png
+TAP Navigation
+SHOT review/040_P_dashboard_Navigation.png
+TAP Minimal
+SHOT review/041_P_dashboard_Minimal.png
+TAP My dashboard
+SHOT review/042_P_dashboard_My_dashboard.png
+TAP Road
+SHOT review/043_P_dashboard_Road_page2.png
+TAP ■ Stop
+SHOT review/044_P_dashboard_ride1_stopped.png
+TAP Performance
+TAP Throttle · RPM · speed · est. power
+SHOT review/045_P_graph_throttle_rpm_speed_hp.png
+SHOT review/046_P_graph_throttle_rpm_speed_hp_stats.png
+TAP Coolant · load · RPM · throttle
+SHOT review/047_P_graph_coolant_load_rpm_throttle.png
+MISSING Own scales
+MISSING 5 min
+SHOT review/048_P_graph_coolant_limits_shaded_zones_critical.png
+SHOT review/049_P_graph_coolant_stats.png
+TAP + Add sensor
+SHOT review/050_P_graph_add_sensor_picker.png
+TAP Estimated lean angle (°)
+TAP Save as preset
+SHOT review/051_P_graph_custom_preset_saved.png
+SHOT review/052_P_home_with_live_warning_status.png
+TAP RIDE
+TAP Engine monitoring
+SHOT review/053_P_live_warning_on_dashboard.png
+SHOT review/054_P_live_warning_on_dashboard_2.png
+TAP Road
+SHOT review/055_P_road_1.png
+SHOT review/056_P_road_2.png
+SHOT review/057_P_road_3.png
+TAP Off-road
+SHOT review/058_P_offroad_1.png
+SHOT review/059_P_offroad_2.png
+SHOT review/060_P_offroad_3.png
+SHOT review/061_P_offroad_4.png
+SHOT review/062_P_offroad_5.png
+TAP Off-road
+TAP Camp
+SHOT review/063_P_offroad_camp_marked.png
+TAP Rally
+TAP CAP = current heading
+SHOT review/064_P_rally_1.png
+SHOT review/065_P_rally_2.png
+TAP RIDE
+TAP ● Rec
+TAP ■ Stop
+TAP RIDE
+TAP ● Rec
+TAP ■ Stop
+TAP Ride history
+TOGGLE Show simulation rides True
+SHOT review/066_P_history_list.png
+SHOT review/067_P_history_list_2.png
+SHOT review/068_P_ride_summary.png
+SHOT review/069_P_ride_route_and_graph.png
+TAP ▶ Play route
+SHOT review/070_P_ride_playback.png
+SHOT review/071_P_ride_cursor_values.png
+MISSING Engine coolant temperature
+MISSING ecu.coolant
+SHOT review/072_P_ride_sensor_chips_events.png
+SHOT review/073_P_ride_events_edit_export.png
+SHOT review/074_P_history_compare_selected.png
+MISSING Compare
+SHOT review/075_P_ride_comparison.png
+TAP Garage & diagnostics
+SHOT review/076_P_diagnostics_warning_history_health.png
+TAP Settings & automation
+TAP Warning limits
+SHOT review/077_P_warning_history.png
+TAP Settings & automation
+TAP Daylight (high contrast)
+TAP RIDE
+TAP Road
+SHOT review/078_P_mode_daylight_dashboard.png
+TAP Performance
+TAP Coolant · load · RPM · throttle
+SHOT review/079_P_mode_daylight_graph.png
+TAP Settings & automation
+TAP Night
+TAP RIDE
+TAP Road
+SHOT review/080_P_mode_night_dashboard.png
+TAP Performance
+TAP Coolant · load · RPM · throttle
+SHOT review/081_P_mode_night_graph.png
+TAP Settings & automation
+TAP Red night
+TAP RIDE
+TAP Road
+SHOT review/082_P_mode_red_night_dashboard.png
+TAP Performance
+TAP Coolant · load · RPM · throttle
+SHOT review/083_P_mode_red_night_graph.png
+TAP Settings & automation
+TAP Automatic
+SHOT review/084_L_home.png
+TAP RIDE
+TAP Road
+SHOT review/085_L_dashboard_Road.png
+TAP Desert
+SHOT review/086_L_dashboard_Desert.png
+TAP Off-road
+SHOT review/087_L_dashboard_Offroad.png
+TAP Rally
+SHOT review/088_L_dashboard_Rally.png
+TAP Engine monitoring
+SHOT review/089_L_dashboard_Engine_monitoring.png
+TAP Minimal
+SHOT review/090_L_dashboard_Minimal.png
+TAP Performance
+MISSING Throttle · RPM · speed · est. power
+SHOT review/091_L_graph.png
+TAP Rally
+SHOT review/092_L_rally.png
+TAP Off-road
+SHOT review/093_L_offroad.png
+TAP Ride history
+SHOT review/094_L_history.png
+TAP Bluetooth devices
+SHOT review/095_L_bluetooth.png
+MISSING Device Lab
+SHOT review/096_L_devicelab.png
+TAP RIDE
+TAP Road
+TAP Engine monitoring
+TAP Rally
+TAP Off-road
+TAP Performance
+TAP Throttle · RPM · speed · est. power
+TAP Rally
+TAP Ride history
+TAP Device Lab
+DONE 96 screenshots
