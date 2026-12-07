@@ -73,7 +73,7 @@ fun WidgetView(e: Engine, w: Widget, now: Long, cellH: Int, nav: (String) -> Uni
 private fun Header(s: SensorState?, now: Long, w: Widget) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Label(w.label ?: s?.def?.name ?: "No sensor", Modifier.weight(1f), maxLines = 1)
-        s?.let { QualityBadge(it.effectiveQuality(now)) }
+        s?.let { QualityBadge(it.effectiveQuality(now), compact = w.w < 2) }
     }
 }
 
@@ -158,7 +158,7 @@ fun Compass(e: Engine, now: Long, big: Boolean = false) {
     val heading = e.reg.value("gps.heading") ?: e.reg.value("phone.compass")
     val wp = e.reg.value("nav.wp_bearing")
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.fillMaxHeight().aspectRatio(1f).padding(4.dp)) {
+        Canvas(Modifier.weight(1f).fillMaxHeight().padding(4.dp)) {
             val r = size.minDimension / 2; val c = center
             drawCircle(p.line, r, c, style = Stroke(6f))
             rotate(-(heading ?: 0.0).toFloat(), c) {
@@ -172,8 +172,8 @@ fun Compass(e: Engine, now: Long, big: Boolean = false) {
             val path = Path().apply { moveTo(c.x, c.y - r * 0.35f); lineTo(c.x - r * 0.12f, c.y + r * 0.1f); lineTo(c.x + r * 0.12f, c.y + r * 0.1f); close() }
             drawPath(path, p.text)
         }
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(heading?.let { "%03.0f°".format(it) } ?: "—", color = p.text, fontSize = if (big) 56.sp else 34.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(heading?.let { "%03.0f°".format(it) } ?: "—", maxLines = 1, softWrap = false, color = p.text, fontSize = if (big) 48.sp else 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             Label(heading?.let { Geo.cardinal(it) + if (e.reg.value("gps.heading") != null) " · GPS course" else " · magnetic" } ?: "No heading")
             nav.capHeading?.let { cap ->
                 Text("CAP %03.0f°".format(cap), color = p.accent, fontSize = if (big) 34.sp else 22.sp, fontWeight = FontWeight.Bold)

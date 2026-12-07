@@ -14,7 +14,9 @@ adb exec-out screencap -p > shots/00_first_launch.png
 i=1
 for s in HOME DASH ROAD OFFROAD RALLY PERFORMANCE COMMS MEDIA RIDES GARAGE MAINTENANCE BLUETOOTH SENSORS EDITOR SETTINGS WARNINGS LAB; do
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/.MainActivity --es section $s --ez sim true --ez rec true >/dev/null
+  # Editing screens lock while moving, so they are captured parked (no simulated speed).
+  case $s in EDITOR|GARAGE|MAINTENANCE) extra="";; *) extra="--ez sim true --ez rec true";; esac
+  adb shell am start -W -n $PKG/.MainActivity --es section $s $extra >/dev/null
   sleep 7
   if [ -z "$(adb shell pidof $PKG)" ]; then echo "CRASH on $s"; fail=1; fi
   adb exec-out screencap -p > "shots/$(printf %02d $i)_$s.png"

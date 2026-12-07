@@ -46,6 +46,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          profile: pixel_6
           script: bash scripts/emulator-check.sh
       - name: Report emulator crash as annotation
         if: failure()

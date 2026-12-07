@@ -66,10 +66,11 @@ fun Body(text: String, modifier: Modifier = Modifier, bold: Boolean = false) {
 }
 
 @Composable
-fun QualityBadge(q: Quality) {
+fun QualityBadge(q: Quality, compact: Boolean = false) {
     val p = LocalPalette.current
     if (q == Quality.LIVE) return
-    Text(q.label, Modifier.clip(RoundedCornerShape(6.dp)).background(p.quality(q).copy(alpha = 0.2f)).padding(horizontal = 6.dp, vertical = 2.dp),
+    val text = if (!compact) q.label else when (q) { Quality.SIMULATED -> "SIM"; Quality.ESTIMATED -> "EST"; Quality.CALCULATED -> "CALC"; Quality.STALE -> "STALE"; else -> "N/A" }
+    Text(text, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(p.quality(q).copy(alpha = 0.2f)).padding(horizontal = 6.dp, vertical = 2.dp),
         color = p.quality(q), fontSize = 11.sp, fontWeight = FontWeight.Bold)
 }
 

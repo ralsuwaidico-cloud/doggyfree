@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ralsuwaidico.doggyfree.warnings.Limits
 
 data class Series(val label: String, val unit: String, val color: Color, val points: List<Pair<Long, Double>>, val min: Double? = null, val max: Double? = null)
@@ -37,7 +39,7 @@ fun LineChart(
     onZoomPan: ((zoom: Float, panFraction: Float) -> Unit)? = null,
 ) {
     val p = LocalPalette.current
-    val labelPaint = android.graphics.Paint().apply { color = p.dim.toArgb(); textSize = 30f; isAntiAlias = true }
+    val labelPaint = android.graphics.Paint().apply { color = p.dim.toArgb(); isAntiAlias = true }
     Canvas(
         modifier.fillMaxWidth()
             .pointerInput(startMs, endMs) {
@@ -48,7 +50,8 @@ fun LineChart(
             },
     ) {
         val w = size.width; val h = size.height
-        val left = 70f; val right = w - 70f; val top = 10f; val bottom = h - 30f
+        labelPaint.textSize = 11.sp.toPx()
+        val left = 34.dp.toPx(); val right = w - 34.dp.toPx(); val top = 4.dp.toPx(); val bottom = h - 14.dp.toPx()
         val span = (endMs - startMs).coerceAtLeast(1)
         fun x(t: Long) = left + (t - startMs).toFloat() / span * (right - left)
 
@@ -103,7 +106,8 @@ fun LineChart(
             }
             labelPaint.color = p.dim.toArgb()
             drawText(Fmt.time(startMs), left, h - 2f, labelPaint)
-            drawText(Fmt.time(endMs), right - 120f, h - 2f, labelPaint)
+            val endLabel = Fmt.time(endMs)
+            drawText(endLabel, right - labelPaint.measureText(endLabel), h - 2f, labelPaint)
         }
 
         markers.forEach { t -> if (t in startMs..endMs) drawLine(p.critical, Offset(x(t), top), Offset(x(t), bottom), 3f) }
