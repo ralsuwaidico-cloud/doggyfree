@@ -9,6 +9,18 @@ enum class DiagKind {
     CONNECTED, DISCONNECTED, UNEXPECTED_DISCONNECT, CONNECT_FAIL, TIMEOUT, RECONNECT_ATTEMPT, RECONNECT_OK, RECONNECT_FAIL,
     BOND_FAIL, DISCOVERY_FAIL, PERMISSION, PROFILE_MISSING, NO_DATA, STALE, INVALID_RESPONSE, NOTIFY_FAIL, AUDIO_ROUTE,
     KEY_EVENT, TEST_RESULT, INFO,
+    /** A single ECU request that got no answer in time. Data reliability, not a connection failure. */
+    REQUEST_TIMEOUT;
+
+    companion object {
+        /** Link-level events. Never throttled, so report counters equal the recorded events exactly. */
+        val CONNECTION = setOf(CONNECTED, DISCONNECTED, UNEXPECTED_DISCONNECT, CONNECT_FAIL, TIMEOUT, RECONNECT_ATTEMPT, RECONNECT_OK, RECONNECT_FAIL, BOND_FAIL)
+        /** Failed attempts to establish a link (TIMEOUT = connection/discovery timeout). */
+        val CONNECT_FAILURES = setOf(CONNECT_FAIL, RECONNECT_FAIL, TIMEOUT)
+        val SUCCESSFUL_CONNECTIONS = setOf(CONNECTED, RECONNECT_OK)
+        /** Data-quality events (link up, but readings missing, late or invalid). */
+        val DATA_ISSUES = setOf(NO_DATA, STALE, INVALID_RESPONSE, NOTIFY_FAIL, REQUEST_TIMEOUT)
+    }
 }
 
 @Serializable
@@ -25,7 +37,7 @@ data class DiagEvent(
     val isFailure: Boolean get() = kind in FAILURES
     companion object {
         val FAILURES = setOf("UNEXPECTED_DISCONNECT", "CONNECT_FAIL", "TIMEOUT", "RECONNECT_FAIL", "BOND_FAIL", "DISCOVERY_FAIL", "PERMISSION",
-            "PROFILE_MISSING", "NO_DATA", "STALE", "INVALID_RESPONSE", "NOTIFY_FAIL")
+            "PROFILE_MISSING", "NO_DATA", "STALE", "INVALID_RESPONSE", "NOTIFY_FAIL", "REQUEST_TIMEOUT")
     }
 }
 
@@ -37,7 +49,7 @@ class DiagLog(private val file: File, private val maxEvents: Int = 3000, var ret
     private val json = Json { ignoreUnknownKeys = true }
     private val events = ArrayList<DiagEvent>()
     private var appendsSinceCompact = 0
-    /** Throttle identical repeated events (same device+kind+message) to one per this many ms. */
+    /** Throttle identical repeated data/info events (same device+kind+message) to one per this many ms. Connection events are never throttled. */
     var repeatWindowMs = 30_000L
     private val lastSeen = HashMap<String, Long>()
     var onEvent: ((DiagEvent) -> Unit)? = null
@@ -55,7 +67,7 @@ class DiagLog(private val file: File, private val maxEvents: Int = 3000, var ret
         val now = clock()
         val key = "$device|$kind|$message"
         val last = lastSeen[key]
-        if (last != null && now - last < repeatWindowMs && kind != DiagKind.KEY_EVENT && kind != DiagKind.TEST_RESULT) return null
+        if (last != null && now - last < repeatWindowMs && kind !in DiagKind.CONNECTION && kind != DiagKind.KEY_EVENT && kind != DiagKind.TEST_RESULT) return null
         lastSeen[key] = now
         val e = DiagEvent(now, device, kind.name, message.take(500), code, simulated)
         events += e

@@ -224,7 +224,7 @@ private fun SlotDetails(e: Engine, s: DeviceSlot, connected: Boolean, now: Long,
         }
         KV("Last connected", if (s.lastConnectedMs > 0) Fmt.date(s.lastConnectedMs) else "never")
         KV("Connections", s.connections.toString())
-        e.bt.connectedForMs(s.address)?.let { KV("Connected for", Fmt.duration(it)) }
+        s.address?.let { e.bt.connectedSinceMs(it) }?.let { KV("Connected for", Fmt.duration(System.currentTimeMillis() - it)) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SmallButton("Assign device", Modifier.weight(1f)) { assign() }
             if (s.address != null && s.category == DeviceCategory.OBD) {

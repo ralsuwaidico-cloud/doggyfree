@@ -42,17 +42,8 @@ class DiagCenter(private val e: Engine) {
         val missing = Permissions.missing(ctx)
         if (missing.isNotEmpty()) e.diagLog.add("system", DiagKind.PERMISSION, "Missing permissions: " + missing.joinToString { it.substringAfterLast('.') })
         e.scope.launch {
-            var prevPhase: EcuPhase? = null; var prevTimeouts = 0L; var prevNoData = emptySet<Int>()
-            e.ecu.collect { st ->
-                if (st == null) return@collect
-                if (prevPhase == EcuPhase.POLLING && st.phase == EcuPhase.RECONNECTING) e.diagLog.add("obd", DiagKind.RECONNECT_ATTEMPT, "ECU link lost: ${st.lastError}")
-                if (prevPhase == EcuPhase.RECONNECTING && st.phase == EcuPhase.POLLING) e.diagLog.add("obd", DiagKind.RECONNECT_OK, "ECU link restored (reconnect #${st.reconnects})")
-                if ((prevPhase == EcuPhase.CONNECTING || prevPhase == EcuPhase.RECONNECTING) && st.phase == EcuPhase.RECONNECTING && st.lastError.isNotBlank())
-                    e.diagLog.add("obd", DiagKind.CONNECT_FAIL, st.lastError)
-                if (st.timeouts > prevTimeouts) e.diagLog.add("obd", DiagKind.TIMEOUT, st.lastError.ifBlank { "ECU request timed out" })
-                (st.unsupportedAfterTry - prevNoData).forEach { e.diagLog.add("obd", DiagKind.NO_DATA, "PID %02X advertised but returned no data".format(it)) }
-                prevPhase = st.phase; prevTimeouts = st.timeouts; prevNoData = st.unsupportedAfterTry
-            }
+            val tracker = EcuEventTracker()
+            e.ecu.collect { st -> if (st != null && !e.simulation.value) tracker.on(st).forEach { (k, m) -> e.diagLog.add("obd", k, m) } }
         }
         e.scope.launch {
             val fresh = HashMap<String, Boolean>()
@@ -97,8 +88,8 @@ class DiagCenter(private val e: Engine) {
         return DeviceSnapshot(
             slot = slot, adapterPresent = e.bt.adapter != null, adapterOn = e.bt.isEnabled, missingPermissions = Permissions.missing(ctx),
             bonded = a?.let { e.bt.bondState(it) }, btType = a?.let { e.bt.typeOf(it) }, profiles = a?.let { e.bt.profilesOf(it) }.orEmpty(),
-            aclConnected = a?.let { e.bt.aclConnected(it) } ?: false, audioProfileConnected = a != null && a in e.bt.audioConnected.value,
-            rssi = a?.let { e.bt.rssiOf(it) }, connectedForMs = e.bt.connectedForMs(a), gatt = a?.let { gattCache[it] },
+            aclConnected = a?.let { e.bt.isConnectedNow(it) } ?: false, audioProfileConnected = a != null && a in e.bt.audioConnected.value,
+            rssi = a?.let { e.bt.rssiOf(it) }, connectedSinceMs = a?.let { e.bt.connectedSinceMs(it) }, gatt = a?.let { gattCache[it] },
             events = e.diagLog.forDevice(slot.id), ecu = if (slot.category == DeviceCategory.OBD) e.ecu.value?.takeIf { !e.simulation.value } else null,
             dataRates = rates, audioRoutes = e.media.outputs(), keyEvents = if (slot.category == DeviceCategory.HANDLEBAR) e.diagLog.forDevice(slot.id).filter { it.kind == DiagKind.KEY_EVENT.name } else emptyList(),
             testResults = _tests.value[slot.id].orEmpty(), simulated = false, now = now,
@@ -164,7 +155,7 @@ class DiagCenter(private val e: Engine) {
             }
             else -> {
                 // Android apps cannot open audio/serial profiles on behalf of the system; report the real link state instead.
-                val up = e.bt.aclConnected(a) || a in e.bt.audioConnected.value
+                val up = e.bt.isConnectedNow(a)
                 record(slot.id, DiagCheck("t_conn", "Test connection", if (up) DiagStatus.PASSED else DiagStatus.WARNING,
                     if (up) "Device is connected to this phone." else "Device is not connected.",
                     suggestion = if (up) "" else "Connect it from Android Bluetooth settings; apps are not allowed to connect audio devices directly."))
@@ -202,20 +193,30 @@ class DiagCenter(private val e: Engine) {
 
     // ------------------------------------------------------------------ reports
 
-    fun appInfo() = AppInfo(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE ?: "?", Build.VERSION.SDK_INT,
-        Permissions.runtime.associateWith { it !in Permissions.missing(ctx) }, e.simulation.value)
+    fun appInfo(): AppInfo {
+        val pi = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
+        return AppInfo(pi?.versionName ?: BuildConfig.VERSION_NAME, pi?.longVersionCode?.toInt() ?: BuildConfig.VERSION_CODE,
+            "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE ?: "?", Build.VERSION.SDK_INT,
+            Permissions.runtime.associateWith { it !in Permissions.missing(ctx) }, e.simulation.value,
+            buildType = if (BuildConfig.DEBUG) "debug/test build" else "release", installedMs = pi?.firstInstallTime ?: 0, updatedMs = pi?.lastUpdateTime ?: 0)
+    }
 
-    fun export(diags: List<DeviceDiagnosis>, include: Boolean, json: Boolean, fullApp: Boolean, name: String) {
+    /** Builds the report text without sharing it (used by export and by the debug-only CI capture). */
+    fun reportContent(diags: List<DeviceDiagnosis>, include: Boolean, json: Boolean, fullApp: Boolean): String {
         val system = e.diagLog.all().filter { it.device == "system" }
         val extra = if (fullApp) buildString {
             appendLine("== Application")
-            e.ecu.value?.let { s -> appendLine("ECU phase ${s.phase}, protocol ${s.protocol}, PIDs ${s.supportedPids.sorted().joinToString { "%02X".format(it) }}"); s.log.takeLast(30).forEach { appendLine("  ecu: $it") } }
+            e.ecu.value?.let { s -> appendLine("ECU phase ${s.phase}, protocol ${s.protocol}, responding PIDs ${s.respondingPids.sorted().joinToString { "%02X".format(it) }}"); s.log.takeLast(30).forEach { appendLine("  ecu: $it") } }
             appendLine("Sensors reporting: " + e.reg.availableIds().joinToString())
             e.reg.states.value.values.filter { it.available }.forEach { appendLine("  ${it.def.id} ${"%.1f".format(it.stats.rateHz)} Hz ${it.effectiveQuality(System.currentTimeMillis())}") }
             appendLine("DB integrity: ${runCatching { e.db.integrityOk() }.getOrDefault(false)}")
             val crash = java.io.File(ctx.filesDir, "last_crash.txt"); if (crash.exists()) { appendLine("Last crash:"); appendLine(crash.readText().take(3000)) }
         } else ""
-        val content = if (json) DiagReport.json(appInfo(), diags, system, include) else DiagReport.text(appInfo(), diags, system, include, extra)
+        return if (json) DiagReport.json(appInfo(), diags, system, include) else DiagReport.text(appInfo(), diags, system, include, extra)
+    }
+
+    fun export(diags: List<DeviceDiagnosis>, include: Boolean, json: Boolean, fullApp: Boolean, name: String) {
+        val content = reportContent(diags, include, json, fullApp)
         val file = Exporter.write(ctx, "$name.${if (json) "json" else "txt"}", content)
         Exporter.share(ctx, file, if (json) "application/json" else "text/plain")
     }

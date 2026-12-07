@@ -254,7 +254,12 @@ class BtManager(private val ctx: Context, private val store: JsonStore, private 
         scope.launch { delay(1500); refreshAudio() }
     }
 
-    fun connectedForMs(address: String?): Long? = address?.let { connectedSince[it] }?.let { System.currentTimeMillis() - it }
+    /** Start of the current link, if Doggyfree saw it begin; null when not connected or connected before the app started. */
+    fun connectedSinceMs(address: String): Long? = connectedSince[address]
+
+    /** Connected right now: from observed link events, the audio profiles, or Android's own link state (covers links made before the app started). */
+    fun isConnectedNow(address: String): Boolean = connectedSince.containsKey(address) || address in _audioConnected.value ||
+        runCatching { device(address)?.let { BluetoothDevice::class.java.getMethod("isConnected").invoke(it) as? Boolean } }.getOrNull() == true
 
     private fun upsert(dev: BluetoothDevice, classic: Boolean, ble: Boolean, rssi: Int?) {
         val old = _found.value[dev.address]

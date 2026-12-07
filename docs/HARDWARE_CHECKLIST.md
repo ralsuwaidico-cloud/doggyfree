@@ -26,9 +26,11 @@ Not testable in this build: iPhone notifications (companion app not built), tyre
 | # | Step | What you should see | Result |
 |---|---|---|---|
 | D1 | Settings › Device diagnostics | Every slot listed with Passed / Warning / Failed / Empty | |
-| D2 | OBD adapter › Run diagnostics, then Test connection (ignition on) | Adapter, protocol, PIDs, response timing, read-only gate: Passed | |
+| D2 | OBD adapter › Run diagnostics, then Test connection (ignition on) | Adapter, protocol, response timing, read-only gate: Passed. "Readings actually responding" lists fewer or equal readings than "advertised" — note which ones (e.g. fuel level) return no data | |
 | D3 | OBD adapter › Test reconnection (parked, not recording) | Reconnected in a few seconds | |
 | D4 | Rider helmet › Play test warning in helmet | You hear it in the helmet; Audio output routing: Passed | |
 | D5 | Handlebar remote: press each button | Each press appears under Button events with a latency | |
-| D6 | Unplug the OBD adapter for 30 s while the dashboard is open, plug back | Recent errors shows the drop and the reconnection | |
+| D6 | Unplug the OBD adapter for 30 s while the dashboard is open, plug back | History shows exactly 1 unexpected disconnection and 1 more successful connection; "Now" returns to Passed; "connected since" shows the plug-back time | |
+| D8 | Helmet and phone clocks: compare report times with the phone clock | Times match the phone, with the +04:00 offset shown | |
+| D9 | BLE sensor that works without pairing (if you have one) | Paired / bonded shows "Not required", not a warning | |
 | D7 | Any failure: Export › Report · text | Send the file to Claude; names, addresses, VIN and positions are removed unless you switch on "Include identifying details" | |

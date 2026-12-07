@@ -27,13 +27,20 @@ class DiagLogTest {
         assertEquals(listOf("TIMEOUT"), again.failures("obd").map { it.kind })
     }
 
-    @Test fun throttlesIdenticalRepeats() {
+    @Test fun throttlesIdenticalDataRepeats() {
         var now = 0L
         val log = DiagLog(tmp(), clock = { now })
-        repeat(10) { log.add("obd", DiagKind.TIMEOUT, "same"); now += 1000 }
+        repeat(10) { log.add("obd", DiagKind.STALE, "same"); now += 1000 }
         assertEquals(1, log.size)
-        now += 60_000; log.add("obd", DiagKind.TIMEOUT, "same")
+        now += 60_000; log.add("obd", DiagKind.STALE, "same")
         assertEquals(2, log.size)
+    }
+
+    @Test fun connectionEventsAreNeverThrottled() {
+        var now = 0L
+        val log = DiagLog(tmp(), clock = { now })
+        repeat(4) { log.add("helmet1", DiagKind.UNEXPECTED_DISCONNECT, "Bluetooth link down"); log.add("helmet1", DiagKind.RECONNECT_OK, "Bluetooth link up"); now += 1000 }
+        assertEquals(8, log.size)
     }
 
     @Test fun boundedSizeAndRetention() {
@@ -75,12 +82,86 @@ class DiagEngineTest {
         assertEquals(DiagStatus.PASSED, obd.checks.first { it.id == "ecu_safe" }.status)   // read-only gate verified
         assertEquals(DiagStatus.PASSED, obd.checks.first { it.id == "ecu_proto" }.status)
         val sensor = res.first { it.snapshot.slot.category == DeviceCategory.SENSOR }
-        assertEquals(DiagStatus.FAILED, sensor.checks.first { it.id == "stability" }.status) // 2 GATT 133 failures + timeout
-        assertEquals(DiagStatus.FAILED, sensor.overall)
+        assertEquals(DiagStatus.FAILED, sensor.checks.first { it.id == "stability" }.status) // 2 GATT 133 failures + connection timeout
+        // Current health and historical reliability are separate: the strap is connected and sending data now.
+        assertEquals(DiagStatus.FAILED, sensor.reliability)
+        assertNotEquals(DiagStatus.FAILED, sensor.current)
+        assertEquals(DiagStatus.PASSED, sensor.checks.first { it.id == "link" }.status)
         assertEquals("12 %", sensor.checks.first { it.id == "battery" }.explanation)
         val helmet = res.first { it.snapshot.slot.category == DeviceCategory.HELMET_PRIMARY }
         assertEquals(DiagStatus.PASSED, helmet.checks.first { it.id == "audio_route" }.status)
         assertEquals(DiagStatus.UNSUPPORTED, helmet.checks.first { it.id == "audio_ctrl" }.status)
+    }
+
+    @Test fun unbondedBleSensorIsNotAProblemUnlessPairingIsRequired() {
+        val hr = sims.first { it.slot.category == DeviceCategory.SENSOR }
+        val ok = DiagEngine.evaluate(hr).checks.first { it.id == "bond" }
+        assertEquals(DiagStatus.PASSED, ok.status); assertEquals(CheckScope.INFO, ok.scope)
+        val authFail = hr.copy(events = hr.events + DiagEvent(hr.now - 1000, "sensors", "CONNECT_FAIL", "GATT connection failed", 5, true))
+        assertEquals(DiagStatus.WARNING, DiagEngine.evaluate(authFail).checks.first { it.id == "bond" }.status)
+        val classic = sims.first { it.slot.category == DeviceCategory.HELMET_PRIMARY }.copy(bonded = false)
+        assertEquals(DiagStatus.FAILED, DiagEngine.evaluate(classic).checks.first { it.id == "bond" }.status)
+    }
+
+    @Test fun reliabilityCountersMatchRecordedEvents() {
+        sims.forEach { snap ->
+            val c = DiagEngine.evaluate(snap).checks.first { it.id == "stability" }
+            val drops = snap.events.count { it.kind == "UNEXPECTED_DISCONNECT" }
+            val fails = snap.events.count { it.kind in setOf("CONNECT_FAIL", "RECONNECT_FAIL", "TIMEOUT") }
+            val oks = snap.events.count { it.kind in setOf("CONNECTED", "RECONNECT_OK") }
+            assertTrue(c.explanation, c.explanation.startsWith("$drops unexpected disconnection"))
+            assertTrue(c.explanation, c.explanation.contains("$fails failed connection attempt"))
+            assertTrue(c.explanation, c.explanation.contains("$oks successful connection"))
+            assertEquals(drops + fails, c.detail.lines().count { it.isNotBlank() })   // every counted event is listed, nothing else
+        }
+        // ECU request time-outs are data delays and must not be counted as connection failures.
+        val obd = DiagEngine.evaluate(sims.first { it.slot.category == DeviceCategory.OBD })
+        assertTrue(obd.checks.first { it.id == "stability" }.explanation.contains("0 failed connection attempts"))
+        assertTrue(obd.checks.first { it.id == "data_history" }.explanation.contains("request timeout"))
+    }
+
+    @Test fun connectedSinceMatchesLastSuccessfulConnection() {
+        sims.forEach { snap ->
+            val lastOk = snap.events.filter { it.kind == "CONNECTED" || it.kind == "RECONNECT_OK" }.maxOf { it.t }
+            val since = snap.ecu?.connectedSinceMs ?: snap.connectedSinceMs
+            assertEquals(snap.slot.label, lastOk, since)
+            assertEquals(lastOk, snap.slot.lastConnectedMs)
+            val link = DiagEngine.evaluate(snap).checks.first { it.id == "link" }
+            assertTrue(link.explanation, link.explanation.contains(fmtTime(lastOk)) && link.explanation.contains(fmtDuration(snap.now - lastOk)))
+        }
+    }
+
+    @Test fun advertisedAndRespondingPidsAreSeparate() {
+        val obd = DiagEngine.evaluate(sims.first { it.slot.category == DeviceCategory.OBD })
+        val adv = obd.checks.first { it.id == "ecu_pids_adv" }
+        val ok = obd.checks.first { it.id == "ecu_pids_ok" }
+        assertTrue(adv.explanation, adv.explanation.startsWith("10 standard readings advertised"))  // 0x20 range marker excluded
+        assertTrue(ok.explanation, ok.explanation.startsWith("8 of 10 advertised readings returned valid data; 1 advertised but returned no data"))
+        assertTrue(ok.detail.contains("Advertised, no data (dropped from polling): 2F"))
+        assertTrue(ok.detail.contains("not read by Doggyfree") || ok.detail.contains("not yet answered"))
+        assertEquals(DiagStatus.WARNING, ok.status)
+    }
+
+    @Test fun ecuTrackerProducesOneEventPerTransition() {
+        val t = com.ralsuwaidico.doggyfree.diag.EcuEventTracker()
+        val base = com.ralsuwaidico.doggyfree.ecu.EcuStatus()
+        val seq = listOf(
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.CONNECTING),
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.RECONNECTING, reconnects = 1, lastError = "socket"),      // first attempt failed
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.POLLING, reconnects = 1, connectedSinceMs = 5),          // first success
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.POLLING, reconnects = 1, connectedSinceMs = 5, timeouts = 3, requests = 50),
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.RECONNECTING, reconnects = 2, connectedSinceMs = 5, timeouts = 3, lastError = "lost"),
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.RECONNECTING, reconnects = 3, connectedSinceMs = 5, timeouts = 3, lastError = "lost"),
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.POLLING, reconnects = 3, connectedSinceMs = 9, timeouts = 3),
+            base.copy(phase = com.ralsuwaidico.doggyfree.ecu.EcuPhase.STOPPED, reconnects = 3, connectedSinceMs = 9, timeouts = 3),
+        )
+        val kinds = seq.flatMap { t.on(it) }.map { it.first }
+        assertEquals(listOf(DiagKind.CONNECT_FAIL, DiagKind.CONNECTED, DiagKind.REQUEST_TIMEOUT, DiagKind.UNEXPECTED_DISCONNECT, DiagKind.RECONNECT_FAIL, DiagKind.RECONNECT_OK, DiagKind.DISCONNECTED), kinds)
+    }
+
+    @Test fun durationsAreReadable() {
+        assertEquals("45 s", fmtDuration(45_000)); assertEquals("2 min 05 s", fmtDuration(125_000)); assertEquals("1 h 07 min", fmtDuration(4_020_000))
+        assertEquals("2026-12-07 19:17:30 +00:00", fmtTime(1796671050000L, java.util.TimeZone.getTimeZone("UTC")))
     }
 
     @Test fun unassignedSlotIsNotTestedNotFailed() {
@@ -105,13 +186,19 @@ class DiagEngineTest {
         val diags = sims.map { DiagEngine.evaluate(it) }
         val app = AppInfo("0.1.x", 99, "samsung SM-S921B", "14", 34, mapOf("android.permission.BLUETOOTH_CONNECT" to true), simulation = true)
         val txt = DiagReport.text(app, diags, emptyList(), include = false)
-        assertTrue(txt.contains("SIMULATED")); assertFalse(txt.contains("00:00:00:00:00:01")); assertFalse(txt.contains("SIM ELM327")); assertFalse(txt.contains("SIM Helmet")); assertFalse(txt.contains("SIM HR strap"))
+        assertTrue(txt.contains("SIMULATED")); assertTrue(txt.startsWith("DOGGYFREE DIAGNOSTIC REPORT — SIMULATED DEMONSTRATION"))
+        assertTrue(txt.contains("App Doggyfree 0.1.x (build 99"))
+        // Every device, check and event line from a simulated device carries the [SIM] marker.
+        txt.lines().filter { it.trimStart().startsWith("[Passed]") || it.trimStart().startsWith("[Warning]") || it.trimStart().startsWith("[Failed]") }.let { assertTrue("unmarked simulated result: $it", it.isEmpty()) }
+        assertTrue(txt.contains("Power and torque are ESTIMATES")); assertFalse(txt.contains("00:00:00:00:00:01")); assertFalse(txt.contains("SIM ELM327")); assertFalse(txt.contains("SIM Helmet")); assertFalse(txt.contains("SIM HR strap"))
         val json = DiagReport.json(app, diags, emptyList(), include = false)
         val root = Json.parseToJsonElement(json) as JsonObject
         val devices = root["devices"]!!.jsonArray
         assertEquals(3, devices.size)
         assertTrue(devices.all { it.jsonObject["address"]!!.jsonPrimitive.content.startsWith("device-") })
-        assertEquals("true", root["app"]!!.jsonObject["simulation"]!!.jsonPrimitive.content)
+        assertEquals("true", root["app"]!!.jsonObject["simulationMode"]!!.jsonPrimitive.content)
+        assertEquals("true", root["containsSimulatedData"]!!.jsonPrimitive.content)
+        assertTrue(devices.all { it.jsonObject["source"]!!.jsonPrimitive.content == "SIMULATED" })
     }
 }
 

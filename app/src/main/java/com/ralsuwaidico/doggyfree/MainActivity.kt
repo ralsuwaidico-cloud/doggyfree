@@ -75,6 +75,15 @@ class MainActivity : ComponentActivity() {
                 if (demo > 0) engine.scope.launch { repeat(demo) { engine.startRecording(); kotlinx.coroutines.delay(15_000); engine.stopRecording() } }
                 else if (intent.getBooleanExtra("rec", false)) engine.startRecording()
             }
+            // Writes the full diagnostic report (text + JSON) to app storage so CI can attach a real example from this build.
+            if (intent.getBooleanExtra("diagReport", false)) engine.scope.launch {
+                kotlinx.coroutines.delay(4_000)
+                runCatching {
+                    val d = engine.diagCenter.diagnoseAll()
+                    java.io.File(filesDir, "diag-report.txt").writeText(engine.diagCenter.reportContent(d, include = false, json = false, fullApp = false))
+                    java.io.File(filesDir, "diag-report.json").writeText(engine.diagCenter.reportContent(d, include = false, json = true, fullApp = false))
+                }
+            }
         }
         setContent { App(engine) }
     }

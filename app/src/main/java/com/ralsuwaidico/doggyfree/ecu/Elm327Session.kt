@@ -29,6 +29,8 @@ data class EcuStatus(
     val protocol: String = "",
     val supportedPids: Set<Int> = emptySet(),
     val unsupportedAfterTry: Set<Int> = emptySet(),
+    /** PIDs that have returned valid, decoded data at least once in this session. */
+    val respondingPids: Set<Int> = emptySet(),
     val requests: Long = 0,
     val errors: Long = 0,
     val timeouts: Long = 0,
@@ -174,6 +176,7 @@ class Elm327Session(
                     continue
                 }
                 consecutiveErrors = 0; failCount[pid] = 0
+                if (pid !in _status.value.respondingPids) _status.update { it.copy(respondingPids = it.respondingPids + pid) }
                 decoded.forEach { reg.publish(it.sensorId, it.value, Quality.LIVE, src) }
             }
             if (cycle % 25 == 0L) {
