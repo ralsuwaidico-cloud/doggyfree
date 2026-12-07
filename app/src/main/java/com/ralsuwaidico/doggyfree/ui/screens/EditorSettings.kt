@@ -58,7 +58,7 @@ fun EditorScreen(e: Engine, back: () -> Unit) {
                 TextField("Dashboard name", dash.name) { n -> saveDash(dash.copy(name = n)) }
                 ChipRow(dash.pages.mapIndexed { i, pg -> "${i + 1}. ${pg.name}" } + "+ Page", setOf("${pageIdx + 1}. ${page.name}")) { l ->
                     if (l == "+ Page") { saveDash(dash.copy(pages = dash.pages + DashPage("Page ${dash.pages.size + 1}", emptyList()))); pageIdx = dash.pages.size }
-                    else pageIdx = l.substringBefore('.').toInt() - 1
+                    else { pageIdx = l.substringBefore('.').toInt() - 1 }
                 }
                 if (dash.pages.size > 1) SmallButton("Remove this page") { saveDash(dash.copy(pages = dash.pages.filterIndexed { i, _ -> i != pageIdx })); pageIdx = 0 }
                 Label("Preview — tap a widget to edit it. Width is in quarters of the screen.", bold = true)

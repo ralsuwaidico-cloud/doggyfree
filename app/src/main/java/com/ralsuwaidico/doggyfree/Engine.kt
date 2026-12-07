@@ -117,7 +117,7 @@ class Engine(val ctx: Context) {
         connectAuto()
     }
 
-    fun onPermissionsGranted() { phone.onPermissionsChanged(); bt.start(); connectAuto() }
+    fun onPermissionsGranted() { phone.onPermissionsChanged(); bt.start(); connectAuto(); ensureService() }
 
     // ---------- settings & persistence ----------
     fun updateSettings(f: (Settings) -> Settings) { _settings.update(f); store.save("settings", Settings.serializer(), _settings.value); media.warningVolume = _settings.value.warningVolume }
@@ -437,6 +437,8 @@ class Engine(val ctx: Context) {
     }
 
     fun ensureService() {
+        // A foreground service needs Bluetooth or location permission first; never start it without (avoids a startup crash).
+        if (!com.ralsuwaidico.doggyfree.sensors.Permissions.hasBluetooth(ctx) && !com.ralsuwaidico.doggyfree.sensors.Permissions.hasLocation(ctx)) return
         runCatching { ctx.startForegroundService(Intent(ctx, RideService::class.java)) }
     }
 
